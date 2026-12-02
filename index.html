@@ -1942,6 +1942,48 @@ const refreshAtlasOfflineWorker = async () => {
     // The embedded online Atlas must remain usable even if an optional offline worker cannot update.
   }
 };
+// The embedded Atlas shares this page's origin. A touch that starts on a
+// range input and turns into vertical Plot scrolling can leave its percent
+// tooltip visible if WebKit skips pointerleave/blur on the input. Clear that
+// stale overlay at the composition boundary, without changing slider dragging.
+let atlasTooltipGuardDocument = null;
+const installAtlasTooltipDismissal = () => {
+  if (!portalPreviewFrame || ATLAS_ORIGIN !== location.origin) return;
+  let doc;
+  try { doc = portalPreviewFrame.contentDocument; } catch { return; }
+  if (!doc || doc === atlasTooltipGuardDocument) return;
+  const rangeSelector = '#plotPanel input[type="range"]';
+  const dismiss = () => {
+    const tip = doc.getElementById('sliderTooltip');
+    if (!tip?.classList.contains('show')) return;
+    tip.classList.remove('show');
+    // The Atlas core keeps its hovered-slider state privately. Trigger its
+    // existing blur handlers to clear that state as well as the visible tip.
+    for (const slider of doc.querySelectorAll(rangeSelector)) {
+      slider.dispatchEvent(new doc.defaultView.Event('blur'));
+    }
+  };
+  const dismissIfElsewhere = event => {
+    if (!event.target?.closest?.(rangeSelector)) dismiss();
+  };
+  doc.addEventListener('pointerdown', dismissIfElsewhere, true);
+  doc.addEventListener('click', dismissIfElsewhere, true);
+  doc.addEventListener('focusin', dismissIfElsewhere, true);
+  doc.addEventListener('pointerover', event => {
+    if (event.pointerType === 'mouse') dismissIfElsewhere(event);
+  }, true);
+  doc.addEventListener('pointerup', event => {
+    if (event.pointerType === 'touch') dismiss();
+  }, true);
+  doc.addEventListener('pointercancel', dismiss, true);
+  doc.addEventListener('touchend', dismiss, true);
+  doc.addEventListener('touchcancel', dismiss, true);
+  doc.addEventListener('scroll', dismiss, true);
+  doc.addEventListener('wheel', dismiss, { capture: true, passive: true });
+  doc.addEventListener('keydown', dismiss, true);
+  doc.defaultView.addEventListener('blur', dismiss);
+  atlasTooltipGuardDocument = doc;
+};
 const startAtlasFrameLoad = frame => {
   if (atlasBootPromise) return atlasBootPromise;
   if (
@@ -2139,6 +2181,7 @@ const activateAtlasComposition = () => {
   frame.style.visibility = 'visible';
   frame.style.opacity = '1';
   frame.setAttribute('aria-hidden', 'false');
+  installAtlasTooltipDismissal();
   syncAtlasFromBlack();
   postAtlasMessage({ type: 'stone-composition-activate-atlas' });
   atlasActivationTimer = setTimeout(() => {
@@ -2266,6 +2309,7 @@ window.addEventListener('message', event => {
   const data = event.data || {};
   if (data.type === 'stone-atlas-ready') {
     atlasReady = true;
+    installAtlasTooltipDismissal();
     if (compositionMode === 'atlas') activateAtlasComposition();
     else if (blackPreviewActive) syncAtlasFromBlack();
     return;
