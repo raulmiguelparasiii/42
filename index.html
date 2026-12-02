@@ -334,62 +334,6 @@
       pointer-events: auto;
       transform: translateX(-50%) translateY(0);
     }
-    #first-principles-panel p.paper-quicklink {
-      margin: -8px 0 26px;
-      font: 500 12px/1.6 system-ui, sans-serif;
-      letter-spacing: .01em;
-    }
-    #first-principles-panel .paper-quicklink a {
-      color: rgba(255,255,255,.86);
-      text-decoration-thickness: 1px;
-      text-underline-offset: 3px;
-    }
-    #first-principles-panel .paper-download-section {
-      max-width: 460px;
-      margin: 56px auto 20px;
-      padding-top: 27px;
-      border-top: 1px solid rgba(255,255,255,.27);
-      text-align: center;
-    }
-    #first-principles-panel .paper-download-section h3 {
-      margin: 0;
-      font: 500 clamp(19px, 2.6vw, 25px)/1.35 Georgia, serif;
-      color: #fff;
-    }
-    #first-principles-panel .paper-download-section p.paper-edition-meta {
-      margin: 8px 0 22px;
-      font: 400 12px/1.4 system-ui, sans-serif;
-      letter-spacing: .04em;
-      color: rgba(255,255,255,.57);
-    }
-    #first-principles-panel .paper-preview-link {
-      display: block;
-      max-width: 380px;
-      margin: 0 auto;
-      background: #fff;
-      border: 1px solid rgba(255,255,255,.22);
-    }
-    #first-principles-panel .paper-preview-link img {
-      display: block;
-      width: 100%;
-      height: auto;
-    }
-    #first-principles-panel .paper-download-link {
-      display: inline-block;
-      margin-top: 20px;
-      padding: 10px 17px;
-      border: 1px solid rgba(255,255,255,.7);
-      border-radius: 4px;
-      color: rgba(255,255,255,.94);
-      background: transparent;
-      text-decoration: none;
-      font: 600 12px/1.4 system-ui, sans-serif;
-      letter-spacing: .02em;
-    }
-    #first-principles-panel .paper-download-link:hover,
-    #first-principles-panel .paper-download-link:focus-visible {
-      background: rgba(255,255,255,.14);
-    }
     #first-principles-scroll-hint {
       position: absolute;
       left: 50%;
@@ -909,7 +853,6 @@
     </div>
     <section id="first-principles-panel" aria-label="The structure through first principles" aria-hidden="true">
       <h2>The structure through first principles</h2>
-      <p class="paper-quicklink"><a href="paper/The-Philosophers-Stone-The-Structure-of-Judgment.pdf" download="The-Philosophers-Stone-The-Structure-of-Judgment.pdf">Download the current 103-page paper (PDF)</a></p>
 
       <p>Every judgment bears a relationship to reality. A person may understand something correctly, misunderstand it, or disregard parts of it, but whatever they believe, intend, or decide remains subject to conditions that exist independently of their convictions.</p>
 
@@ -1022,14 +965,6 @@
       
               <p>That is why complete integration of empathy, practicality, knowledge, and wisdom under full answerability to reality is the point of maturity.</p>
             </div>
-      <div class="paper-download-section" aria-label="Full research monograph">
-        <h3>The Philosopher’s Stone: The Structure of Judgment</h3>
-        <p class="paper-edition-meta">Current research monograph · 103 pages</p>
-        <a class="paper-preview-link" href="paper/The-Philosophers-Stone-The-Structure-of-Judgment.pdf" target="_blank" rel="noopener" aria-label="Open the full PDF">
-          <img src="paper/page-01.jpg" alt="First page of The Philosopher’s Stone: The Structure of Judgment" loading="lazy" decoding="async">
-        </a>
-        <a class="paper-download-link" href="paper/The-Philosophers-Stone-The-Structure-of-Judgment.pdf" download="The-Philosophers-Stone-The-Structure-of-Judgment.pdf">Download full paper (PDF)</a>
-      </div>
     </section>
     <div id="first-principles-scroll-hint" aria-hidden="true"></div>
     <audio id="explainer-audio" preload="metadata" src="script.mp3"></audio>
@@ -1942,26 +1877,32 @@ const refreshAtlasOfflineWorker = async () => {
     // The embedded online Atlas must remain usable even if an optional offline worker cannot update.
   }
 };
-// The embedded Atlas shares this page's origin. A touch that starts on a
-// range input and turns into vertical Plot scrolling can leave its percent
-// tooltip visible if WebKit skips pointerleave/blur on the input. Clear that
-// stale overlay at the composition boundary, without changing slider dragging.
+// The Atlas wrapper contains a second iframe, #appFrame, whose srcdoc
+// owns the Plot sliders, tooltip, and touch/scroll events.
 let atlasTooltipGuardDocument = null;
 const installAtlasTooltipDismissal = () => {
-  if (!portalPreviewFrame || ATLAS_ORIGIN !== location.origin) return;
+  if (!portalPreviewFrame || ATLAS_ORIGIN !== location.origin) return false;
   let doc;
-  try { doc = portalPreviewFrame.contentDocument; } catch { return; }
-  if (!doc || doc === atlasTooltipGuardDocument) return;
+  try {
+    const wrapper = portalPreviewFrame.contentDocument;
+    doc = wrapper?.getElementById('appFrame')?.contentDocument;
+  } catch { return false; }
+  // Do not mark installation done until the *inner* runtime has loaded.
+  if (!doc || !doc.getElementById('plotPanel') || !doc.getElementById('sliderTooltip')) return false;
+  if (doc === atlasTooltipGuardDocument) return true;
+
   const rangeSelector = '#plotPanel input[type="range"]';
   const dismiss = () => {
-    const tip = doc.getElementById('sliderTooltip');
-    if (!tip?.classList.contains('show')) return;
-    tip.classList.remove('show');
-    // The Atlas core keeps its hovered-slider state privately. Trigger its
-    // existing blur handlers to clear that state as well as the visible tip.
-    for (const slider of doc.querySelectorAll(rangeSelector)) {
-      slider.dispatchEvent(new doc.defaultView.Event('blur'));
+    const popup = doc.getElementById('sliderTooltip');
+    if (!popup?.classList.contains('show')) return;
+    const EventCtor = doc.defaultView?.Event;
+    if (EventCtor) {
+      // The native slider blur handler also clears its private hovered state.
+      for (const slider of doc.querySelectorAll(rangeSelector)) {
+        slider.dispatchEvent(new EventCtor('blur'));
+      }
     }
+    popup.classList.remove('show');
   };
   const dismissIfElsewhere = event => {
     if (!event.target?.closest?.(rangeSelector)) dismiss();
@@ -1983,6 +1924,7 @@ const installAtlasTooltipDismissal = () => {
   doc.addEventListener('keydown', dismiss, true);
   doc.defaultView.addEventListener('blur', dismiss);
   atlasTooltipGuardDocument = doc;
+  return true;
 };
 const startAtlasFrameLoad = frame => {
   if (atlasBootPromise) return atlasBootPromise;
