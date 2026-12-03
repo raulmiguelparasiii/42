@@ -1,4 +1,4 @@
-const CACHE_NAME = 'epistemic-octahedron-complete-offline-v6';
+const CACHE_NAME = 'epistemic-octahedron-complete-offline-v7';
 const CACHE_PREFIX = 'epistemic-octahedron-complete-offline-';
 
 const PRECACHE = [
