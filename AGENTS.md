@@ -3,15 +3,13 @@
 This file is the compact working memory for any LLM or developer editing this site. Read it in full before making changes. Keep it short. Rewrite it in place when the project changes; never turn it into a changelog or diary.
 
 ## Intent
-Build one enduring, extremely lean website for the same work under two public identities:
-- epistemicoctahedron.com → “Epistemic Octahedron”
-- thephilosophersstone.com → “The Philosopher’s Stone”
+Build one enduring, extremely lean public website at `structureofjudgement.com`, with the public identity “Structure of Judgment”.
 
-Both domains run the same code and content. The current hostname determines the displayed identity. A visitor stays on whichever domain they entered.
+The site should feel like an object encountered directly, not a conventional informational website. The opening view is a black field with the octahedron centered on desktop and mobile. No permanent visible header or conventional navbar. Interaction, motion, and disclosure should stay subtle.
 
-The site should feel like an object encountered directly, not a conventional informational website. The opening view is a black field with the octahedron centered on desktop and mobile. No permanent visible header or conventional navbar. Interaction, motion, and disclosure should stay subtle. The visual language may develop toward a precise magic-circle/interface treatment rather than a conventional 3D-object presentation.
+The production deployment contains only runtime assets required by the site, the current anonymous downloadable paper, and deployment/security files. Never deploy `AGENTS.md`, `figures/`, old publication archives, or any paper/metadata carrying the author’s name or DOI.
 
-The full paper does not need to be embedded or uploaded as a PDF. The website may eventually express its material in a compact, web-native form on one main page without making the initial experience heavy.
+The public deployment is built into `dist/` by `build.sh`. Repository-only project memory and development tools remain outside that output.
 
 ## Editing protocol
 1. Read this file fully before every task.
@@ -59,11 +57,11 @@ The full paper does not need to be embedded or uploaded as a PDF. The website ma
 - “The structure” reveal/closing scenes use depth-aware face shading: faces are depth-sorted each frame, far faces render very faintly, and near faces become progressively brighter/more opaque. The wireframe follows the same depth cue: far/rear outer edges dim strongly while near/front edges stay bright, and the internal axes remain subdued so they read as passing through the translucent shell.
 - The top-view geometry launch uses the same CSS-drawn triangle approach as the player control; it contains no text/emoji play glyph.
 - Script-specific camera cues magnetize to authored top, side, surface-side, and main views. User drag remains available during the session, but on release the structure always pulls back to the current authored explainer angle; during the whole-stance surface scene the authored target itself slowly orbits.
-- Hostname-sensitive identity is established in one place. There is still no conventional navbar. The Atlas doorway is a visual composition switch inside the current page rather than page-level navigation.
+- Public identity is fixed as Structure of Judgment. There is still no conventional navbar. The Atlas doorway is a visual composition switch inside the current page rather than page-level navigation.
 
 ## Decisions / Invariants
-- One codebase serves both domains; no forced redirect.
-- Domain identity changes naming, not underlying theory.
+- One canonical public domain: `structureofjudgement.com`.
+- Public browser/PWA identity is `Structure of Judgment`; internal theory terminology remains unchanged.
 - No permanent visible header by default.
 - Desktop and mobile are first-class targets.
 - Opening experience must stay fast as theory content grows.
@@ -74,7 +72,10 @@ The full paper does not need to be embedded or uploaded as a PDF. The website ma
 - Snap-overlay content should remain sparse and theory-derived; add or redesign it only when intentionally specified.
 
 ## Implementation Map
-- `index.html` — complete current site: shell, domain identity, octahedron geometry/projection, inertial drag + magnetic snapping, set-angle overlay rendering, top-view first-principles reading, and guided geometry explainer.
+- `index.html` — complete black-site shell, Structure of Judgment identity, octahedron geometry/projection, inertial drag + magnetic snapping, set-angle overlay rendering, top-view first-principles reading, guided geometry explainer, and silent offline registration.
+- `atlas/` — same-origin Philosopher’s Stone Atlas runtime plus the current anonymous downloadable PDF.
+- `build.sh` — creates the production-only `dist/` output; excludes project memory, figures, and publication archives.
+- `_headers` — Cloudflare Pages security/cache headers copied into production.
 
 ## Threshold for splitting files
 Do not split code merely for organization. Split only when keeping a section together makes full inspection harder. When splitting, update this map with each file’s ownership and dependency boundaries.

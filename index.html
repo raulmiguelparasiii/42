@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
-  <title>Epistemic Octahedron</title>
+  <title>Structure of Judgment</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Structure of Judgment">
+  <link rel="manifest" href="./pwa.webmanifest">
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; width: 100%; min-height: 100%; background: #000; }
@@ -825,7 +829,7 @@
   </style>
 </head>
 <body>
-  <main id="app" aria-label="Epistemic Octahedron">
+  <main id="app" aria-label="Structure of Judgment">
     <header id="explainer-header" hidden>
       <div id="explainer-heading"></div>
       <div id="explainer-subtext"></div>
@@ -988,13 +992,11 @@
     // Read AGENTS.md in full before editing this file.
     (() => {
       const NS = 'http://www.w3.org/2000/svg';
-      const host = location.hostname.toLowerCase();
-      const philosopherStone = host === 'thephilosophersstone.com' || host === 'www.thephilosophersstone.com';
-      const identity = philosopherStone ? "The Philosopher's Stone" : 'Epistemic Octahedron';
+      const identity = 'Structure of Judgment';
 const portalParams = new URLSearchParams(location.search);
 const portalPreviewMode = portalParams.get('portal-preview') === '1';
 const portalArrival = portalParams.get('portal') === 'from-atlas';
-const ATLAS_URL = 'https://raulmiguelparasiii.github.io/epistemic-octahedron/philosophers-stone-atlas/';
+const ATLAS_URL = new URL('./atlas/', location.href).href;
 const ATLAS_ORIGIN = new URL(ATLAS_URL).origin;
 
       document.title = identity;
@@ -4069,6 +4071,22 @@ const insulationRevealAnchor = () => {
 
       draw();
       requestAnimationFrame(frame);
+    })();
+  </script>
+
+  <script>
+    (() => {
+      if (!('serviceWorker' in navigator)) return;
+      const registerOffline = async () => {
+        try {
+          await navigator.serviceWorker.register('./service-worker.js', { scope: './' });
+          await navigator.serviceWorker.register('./atlas/service-worker.js', { scope: './atlas/' });
+        } catch {}
+      };
+      window.addEventListener('load', () => {
+        if ('requestIdleCallback' in window) requestIdleCallback(registerOffline, { timeout: 2500 });
+        else setTimeout(registerOffline, 1200);
+      }, { once: true });
     })();
   </script>
 </body>

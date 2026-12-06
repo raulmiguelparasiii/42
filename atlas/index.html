@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#f8fafc">
+  <link rel="manifest" href="manifest.webmanifest">
+  <title>The Philosopher's Stone</title>
+  <style>
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#f8fafc}
+    iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block;background:#f8fafc}
+    #portalPreview{opacity:0;pointer-events:none;z-index:4;background:#000;transition:opacity 80ms linear}
+#portalPreview.is-committing{opacity:1!important;transition:opacity 220ms ease}
+    #boot{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font:14px system-ui,sans-serif;color:#64748b;background:#f8fafc}
+  </style>
+</head>
+<body>
+  <div id="boot">Loading The Philosopher's Stone…</div>
+  <iframe id="appFrame" title="The Philosopher's Stone" hidden></iframe>
+  <script>
+    (async()=>{
+      const frame=document.getElementById('appFrame');
+      const boot=document.getElementById('boot');
+const params=new URLSearchParams(location.search);
+const portalPreviewMode=params.get('portal-preview')==='1';
+const portalArrival=params.get('portal')==='from42';
+const embeddedMode=params.get('embedded')==='1';
+const RETURN_URL=new URL('../',location.href).href;
+const PORTAL_PRELOAD_RADIUS=8*Math.PI/180;
+const PORTAL_PREVIEW_RADIUS=4*Math.PI/180;
+const PORTAL_MAX_OPACITY=.52;
+const activePortalPointers=new Set();
+let portalReturnFrame=null;
+let portalTransitioning=false;
+let portalArrivalLocked=portalArrival;
+if(portalPreviewMode||portalArrival||embeddedMode) boot.textContent='';
+
+const clamp01=value=>Math.max(0,Math.min(1,value));
+const smoothstep=value=>value*value*(3-2*value);
+const ensureReturnPreview=()=>{
+  if(portalPreviewMode||portalReturnFrame) return portalReturnFrame;
+  const preview=document.createElement('iframe');
+  preview.id='portalPreview';
+  preview.title='';
+  preview.tabIndex=-1;
+  preview.setAttribute('aria-hidden','true');
+  preview.src=RETURN_URL+'?portal-preview=1';
+  document.body.appendChild(preview);
+  portalReturnFrame=preview;
+  return preview;
+};
+const portalDistance=()=>{
+  try{
+    return frame.contentWindow?.STONE_VIEW?.portalDistance?.()??Infinity;
+  }catch{
+    return Infinity;
+  }
+};
+const updatePortalPreview=()=>{
+  if(portalPreviewMode||embeddedMode||portalTransitioning) return;
+  const distance=portalDistance();
+  if(portalArrivalLocked){
+    if(distance>PORTAL_PREVIEW_RADIUS*1.5) portalArrivalLocked=false;
+    if(portalReturnFrame) portalReturnFrame.style.opacity='0';
+    requestAnimationFrame(updatePortalPreview);
+    return;
+  }
+  if(distance<PORTAL_PRELOAD_RADIUS) ensureReturnPreview();
+  const active=activePortalPointers.size>0;
+  const amount=active?clamp01(1-distance/PORTAL_PREVIEW_RADIUS):0;
+  const opacity=PORTAL_MAX_OPACITY*smoothstep(amount);
+  if(portalReturnFrame) portalReturnFrame.style.opacity=String(opacity);
+  requestAnimationFrame(updatePortalPreview);
+};
+const commitReturnPortal=()=>{
+  if(portalPreviewMode||embeddedMode||portalArrivalLocked||portalTransitioning) return false;
+  if(portalDistance()>PORTAL_PREVIEW_RADIUS) return false;
+  portalTransitioning=true;
+  const preview=ensureReturnPreview();
+  if(preview){
+    preview.classList.add('is-committing');
+    preview.style.opacity='1';
+  }
+  setTimeout(()=>location.assign(RETURN_URL+'?portal=from-atlas'),230);
+  return true;
+};
+      try{
+        if(!('DecompressionStream' in window)) throw new Error('This browser does not support DecompressionStream.');
+        const names=['core.01.b64','core.02.b64','core.03.b64','core.04.b64','core.05a.b64','core.05b.b64','core.06.b64','core.07.b64','core.08.b64'];
+        const parts=await Promise.all(names.map(async name=>{
+          const response=await fetch(name,{cache:'no-store'});
+          if(!response.ok) throw new Error(`Could not load ${name}`);
+          return (await response.text()).trim();
+        }));
+        const packed=parts.join('');
+        const bytes=Uint8Array.from(atob(packed),c=>c.charCodeAt(0));
+        const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+        let core=await new Response(stream).text();
+        core=core.replaceAll('Epistemic Octahedron','The Philosopher’s Stone');
+        core=core.replaceAll('EO Mobile Atlas Beta','The Philosopher’s Stone');
+
+const cameraAnchor=`    const camera = new THREE.PerspectiveCamera(45, (viewport.clientWidth || window.innerWidth) / (viewport.clientHeight || window.innerHeight), 0.01, 100);`;
+const cameraReplacement=`    const STONE_NATIVE_FOV = 45;
+    const STONE_SEAM_FOV = 1.15;
+    const camera = new THREE.PerspectiveCamera(
+      STONE_NATIVE_FOV,
+      (viewport.clientWidth || window.innerWidth) / (viewport.clientHeight || window.innerHeight),
+      0.01,
+      5000
+    );
+    let stoneProjectionBlend = 0;
+    let stonePortalCameraDistance = null;`;
+if(!core.includes(cameraAnchor)) throw new Error('Perspective camera anchor was not found.');
+core=core.replace(cameraAnchor,cameraReplacement);
+
+const cameraPositionAnchor='      camera.position.set(0, 0, state.distance);';
+const cameraPositionReplacement=`      const stoneFov = THREE.MathUtils.lerp(STONE_NATIVE_FOV, STONE_SEAM_FOV, stoneProjectionBlend);
+      camera.fov = stoneFov;
+      camera.near = 0.01;
+      camera.far = 5000;
+      camera.updateProjectionMatrix();
+      camera.position.set(0, 0, Number.isFinite(stonePortalCameraDistance) ? stonePortalCameraDistance : state.distance);`;
+if(!core.includes(cameraPositionAnchor)) throw new Error('Camera distance anchor was not found.');
+core=core.replace(cameraPositionAnchor,cameraPositionReplacement);
+
+const cameraDynamicsAnchor=`      state.zoomVel *= ZOOM_DAMP;
+
+      syncSceneMatrices();`;
+const cameraDynamicsReplacement=`      state.zoomVel *= ZOOM_DAMP;
+
+      applyStonePortalDynamics();
+
+      syncSceneMatrices();`;
+if(!core.includes(cameraDynamicsAnchor)) throw new Error('Camera dynamics anchor was not found.');
+core=core.replace(cameraDynamicsAnchor,cameraDynamicsReplacement);
+
+        const equatorAnchor=`octaGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(equatorPoints),
+      new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.28, depthTest: true })
+    ));`;
+        const equatorNamed=`const stoneEquatorLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(equatorPoints),
+      new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.28, depthTest: true })
+    );
+    octaGroup.add(stoneEquatorLine);
+
+    const stoneDoctrineRegionMaterial = new THREE.PointsMaterial({
+      color:0xdc2626,
+      size:0.05,
+      transparent:true,
+      opacity:0.72,
+      depthTest:true,
+      depthWrite:false,
+      sizeAttenuation:true
+    });
+    const stoneDoctrineRegion = new THREE.Points(new THREE.BufferGeometry(),stoneDoctrineRegionMaterial);
+    stoneDoctrineRegion.visible=false;
+    stoneDoctrineRegion.renderOrder=9;
+    octaGroup.add(stoneDoctrineRegion);
+
+    const stoneDoctrineMeshMaterial = new THREE.MeshBasicMaterial({
+      color:0xdc2626,
+      transparent:true,
+      opacity:0.42,
+      side:THREE.DoubleSide,
+      depthTest:true,
+      depthWrite:false,
+      polygonOffset:true,
+      polygonOffsetFactor:-1,
+      polygonOffsetUnits:-1
+    });
+    const stoneDoctrineMesh = new THREE.Mesh(new THREE.BufferGeometry(),stoneDoctrineMeshMaterial);
+    stoneDoctrineMesh.visible=false;
+    stoneDoctrineMesh.renderOrder=8;
+    octaGroup.add(stoneDoctrineMesh);`;
+        if(!core.includes(equatorAnchor)) throw new Error('Equator anchor was not found.');
+        core=core.replace(equatorAnchor,equatorNamed);
+
+        const viewAnchor='buildCanonicalViews();';
+        const viewBridge=`buildCanonicalViews();
+    let stonePrejudicePresentation=false;
+    let stoneDoctrinePresentation=false;
+    let stoneEntranceHeld=false;
+    const stonePointerVisibility=()=>!stoneDoctrinePresentation && !stonePrejudicePresentation && !state.snappedTopBottom && state.uiMode!=='editor' && state.uiMode!=='questions';
+    const stonePortalHoldStyle=document.createElement('style');
+    stonePortalHoldStyle.textContent=[
+      '#ui{transition:opacity 180ms ease!important}',
+      'body.stone-portal-held #ui{opacity:0!important;pointer-events:none!important}'
+    ].join(String.fromCharCode(10));
+    document.head.appendChild(stonePortalHoldStyle);
+    const stoneSetEntranceHeld=held=>{
+      stoneEntranceHeld=!!held;
+      document.body.classList.toggle('stone-portal-held',stoneEntranceHeld);
+      const ui=document.getElementById('ui');
+      if(ui) ui.setAttribute('aria-hidden',String(stoneEntranceHeld));
+      pointerMarker.visible=stonePointerVisibility();
+      invalidateRender();
+    };
+    const clearDoctrineVisuals=()=>{
+      stoneDoctrineRegion.visible=false;
+      stoneDoctrineMesh.visible=false;
+      stoneDoctrinePresentation=false;
+      pointerMarker.visible=stonePointerVisibility();
+    };
+    const stonePortalQuatFrom42=(yaw,pitch)=>{
+      const qx=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),pitch);
+      const qy=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),yaw);
+      return qx.multiply(qy).normalize();
+    };
+    const stoneLegacyPortalTargetQuat=()=>stonePortalQuatFrom42(
+      Math.PI/4,
+      -Math.asin(1/Math.sqrt(3))
+    );
+    const stoneReturnTargetQuat=()=>stonePortalQuatFrom42(
+      Math.PI/4,
+      Math.asin(1/Math.sqrt(3))
+    );
+    const stoneNativeTargetQuat=()=>makeCanonicalQuat(Math.PI/4,-0.55);
+    const STONE_RETURN_SPIN_MIN=0.040;
+    const STONE_RETURN_PREVIEW_RADIUS=THREE.MathUtils.degToRad(12);
+    const STONE_RETURN_BLEND_SPEED=0.006;
+    const STONE_RETURN_CANCEL_ROTATION_EPS=THREE.MathUtils.degToRad(0.8);
+    const STONE_RETURN_DWELL_MS=2000;
+    const STONE_RETURN_RECOVERY_DURATION=520;
+    const STONE_ENTRANCE_DURATION=900;
+    let stoneCompositionBridgeEnabled=false;
+    let stonePortalLayout=null;
+    let stoneEntranceTransition=null;
+    let stoneReturnArmed=false;
+    let stoneReturnDwellStarted=0;
+    let stoneReturnBlendStartQuat=null;
+    let stoneReturnRecovery=null;
+    let stoneReturnReady=false;
+    let stoneProjectionRecovery=null;
+    const stonePortalRect=rect=>{
+      if(!rect) return null;
+      const left=Number(rect.left),top=Number(rect.top),width=Number(rect.width),height=Number(rect.height);
+      if(!Number.isFinite(left)||!Number.isFinite(top)||!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0) return null;
+      return {left,top,width,height};
+    };
+    const setStonePortalViewportRect=rect=>{
+      const clean=stonePortalRect(rect);
+      if(!clean) return false;
+      viewport.style.setProperty('position','fixed','important');
+      viewport.style.setProperty('inset','auto','important');
+      viewport.style.setProperty('left',clean.left+'px','important');
+      viewport.style.setProperty('top',clean.top+'px','important');
+      viewport.style.setProperty('width',clean.width+'px','important');
+      viewport.style.setProperty('height',clean.height+'px','important');
+      viewport.style.setProperty('margin','0','important');
+      viewport.style.setProperty('transition','none','important');
+      return true;
+    };
+    const stoneSmoothstep=value=>value*value*(3-2*value);
+    const stoneClamp01=value=>Math.max(0,Math.min(1,value));
+    const stoneCurrentFov=()=>THREE.MathUtils.lerp(STONE_NATIVE_FOV,STONE_SEAM_FOV,stoneProjectionBlend);
+    const stoneDistanceForScale=(height,unitScale,fov)=>
+      height/(2*Math.max(unitScale,0.0001)*Math.tan(THREE.MathUtils.degToRad(fov)*0.5));
+    const stoneBlackUnitScale=rect=>rect.height*86/240;
+    const stoneNativeUnitScale=(height,distance=state.distance)=>
+      height/(2*Math.max(distance,0.0001)*Math.tan(THREE.MathUtils.degToRad(STONE_NATIVE_FOV)*0.5));
+    const stonePortalRendererSize=new THREE.Vector2();
+    const applyStonePortalCamera=()=>{
+      const {width,height}=getViewportSize();
+      camera.aspect=width/height;
+      camera.fov=stoneCurrentFov();
+      camera.near=0.01;
+      camera.far=5000;
+      camera.updateProjectionMatrix();
+      renderer.getSize(stonePortalRendererSize);
+    if(
+      Math.abs(stonePortalRendererSize.x-width)>0.25||
+      Math.abs(stonePortalRendererSize.y-height)>0.25
+    ) renderer.setSize(width,height);
+      syncSceneMatrices();
+      camera.position.set(0,0,Number.isFinite(stonePortalCameraDistance)?stonePortalCameraDistance:state.distance);
+      camera.lookAt(rootGroup.position);
+      camera.updateMatrixWorld();
+    };
+    const renderStonePortalSnapshot=()=>{
+      pointerMarker.visible=stonePointerVisibility();
+      updateCrosshairAndLabels();
+      updatePointerLabelStacking();
+      renderer.render(scene,camera);
+    };
+    const stoneFinishPortalLayout=()=>{
+      if(!stonePortalLayout) return;
+      const saved=stonePortalLayout;
+      if(saved.viewportStyle===null) viewport.removeAttribute('style');
+      else viewport.setAttribute('style',saved.viewportStyle);
+      stonePortalLayout=null;
+      stoneEntranceTransition=null;
+      stoneProjectionBlend=0;
+      stonePortalCameraDistance=null;
+      resizeRendererToViewport();
+      invalidateRender();
+    };
+    const restoreStonePortalViewport=()=>{
+      if(!stonePortalLayout) return;
+      const saved=stonePortalLayout;
+      state.target.copy(saved.target);
+      state.distance=saved.distance;
+      state.zoomVel=0;
+      state.panVel.set(0,0,0);
+      stoneFinishPortalLayout();
+    };
+    const stoneBeginEntranceTransition=()=>{
+      if(!stonePortalLayout) return false;
+      stoneSetEntranceHeld(false);
+      const startRect=viewport.getBoundingClientRect();
+      stoneEntranceTransition={
+        started:performance.now(),
+        duration:STONE_ENTRANCE_DURATION,
+        startRect:{left:startRect.left,top:startRect.top,width:startRect.width,height:startRect.height},
+        endRect:{...stonePortalLayout.nativeRect},
+        startUnitScale:stoneBlackUnitScale(startRect),
+        startQuat:state.orientation.clone(),
+        targetQuat:stoneNativeTargetQuat(),
+        orientationUserOwned:false
+      };
+      stoneCompositionBridgeEnabled=true;
+      stoneReturnArmed=false;
+      stoneReturnDwellStarted=0;
+      stoneReturnBlendStartQuat=null;
+      stoneReturnRecovery=null;
+      stoneReturnReady=false;
+      stoneProjectionRecovery=null;
+      state.angularSpeed=0;
+      state.snapQuat=null;
+      resetUprightStabilizer();
+      state.panVel.set(0,0,0);
+      state.zoomVel=0;
+      state.target.set(0,0,0);
+      invalidateRender();
+      return true;
+    };
+    const stoneCancelReturnCapture=()=>{
+      if(!stoneReturnArmed) return false;
+      const startBlend=stoneProjectionBlend;
+      const recoveryTarget=stoneReturnDwellStarted&&stoneReturnBlendStartQuat
+        ? stoneReturnBlendStartQuat.clone()
+        : null;
+      stoneReturnArmed=false;
+      stoneReturnDwellStarted=0;
+      stoneReturnReady=false;
+      stoneProjectionRecovery=startBlend>0.001
+        ? {started:performance.now(),startBlend,duration:420}
+        : null;
+      stoneReturnRecovery=recoveryTarget?{
+        started:0,
+        duration:STONE_RETURN_RECOVERY_DURATION,
+        startQuat:null,
+        targetQuat:recoveryTarget,
+        cancelQuat:state.orientation.clone(),
+        abandoned:false
+      }:null;
+      stoneReturnBlendStartQuat=null;
+      resetUprightStabilizer();
+      invalidateRender();
+      return true;
+    };
+    const stoneArmReturnFromThrow=()=>{
+      if(!stoneCompositionBridgeEnabled||stoneEntranceHeld||stoneEntranceTransition) return false;
+      if(stoneReturnArmed) return true;
+      if(state.angularSpeed<STONE_RETURN_SPIN_MIN) return false;
+      stoneReturnArmed=true;
+      stoneReturnDwellStarted=0;
+      stoneReturnBlendStartQuat=null;
+      stoneReturnRecovery=null;
+      stoneReturnReady=false;
+      stoneProjectionRecovery=null;
+      state.snapQuat=null;
+      resetUprightStabilizer();
+      invalidateRender();
+      return true;
+    };
+    const stoneReturnDistance=()=>state.orientation.angleTo(stoneReturnTargetQuat());
+    const stoneReturnAmount=()=>{
+      if(!stoneReturnArmed) return 0;
+      return stoneSmoothstep(stoneClamp01(1-stoneReturnDistance()/STONE_RETURN_PREVIEW_RADIUS));
+    };
+    const stoneApplyEntranceTransition=now=>{
+      if(!stoneEntranceTransition||!stonePortalLayout) return;
+      const tr=stoneEntranceTransition;
+      const raw=stoneClamp01((now-tr.started)/tr.duration);
+      const t=stoneSmoothstep(raw);
+      const currentRect={
+        left:tr.startRect.left+(tr.endRect.left-tr.startRect.left)*t,
+        top:tr.startRect.top+(tr.endRect.top-tr.startRect.top)*t,
+        width:tr.startRect.width+(tr.endRect.width-tr.startRect.width)*t,
+        height:tr.startRect.height+(tr.endRect.height-tr.startRect.height)*t
+      };
+      setStonePortalViewportRect(currentRect);
+      stoneProjectionBlend=1-t;
+      const nativeScale=stoneNativeUnitScale(tr.endRect.height,state.distance);
+      const desiredScale=tr.startUnitScale+(nativeScale-tr.startUnitScale)*t;
+      stonePortalCameraDistance=stoneDistanceForScale(currentRect.height,desiredScale,stoneCurrentFov());
+      const rotating=state.rotating||state.gestureRotating||state.continuingGestureRotate;
+      if(rotating) stoneEntranceTransition.orientationUserOwned=true;
+      if(!stoneEntranceTransition.orientationUserOwned){
+        state.orientation.slerpQuaternions(tr.startQuat,tr.targetQuat,t);
+        state.angularSpeed=0;
+        state.snapQuat=null;
+        resetUprightStabilizer();
+      }
+      if(raw>=1){
+        if(!stoneEntranceTransition.orientationUserOwned){
+          state.orientation.copy(tr.targetQuat);
+        }
+        stoneFinishPortalLayout();
+      }
+    };
+    const stoneApplyProjectionRecovery=now=>{
+      if(!stoneProjectionRecovery||stoneReturnArmed||stoneEntranceTransition) return;
+      const raw=stoneClamp01((now-stoneProjectionRecovery.started)/(stoneProjectionRecovery.duration||180));
+      const t=stoneSmoothstep(raw);
+      stoneProjectionBlend=stoneProjectionRecovery.startBlend*(1-t);
+      const {height}=getViewportSize();
+      const nativeScale=stoneNativeUnitScale(height,state.distance);
+      stonePortalCameraDistance=stoneProjectionBlend>0.001
+        ? stoneDistanceForScale(height,nativeScale,stoneCurrentFov())
+        : null;
+      if(raw>=1){
+        stoneProjectionBlend=0;
+        stonePortalCameraDistance=null;
+        stoneProjectionRecovery=null;
+      }
+    };
+    const stoneApplyReturnCapture=now=>{
+      if(!stoneReturnArmed) return;
+      const target=stoneReturnTargetQuat();
+      const untouched=state.activePointers.size===0&&!state.rotating&&!state.gestureRotating&&!state.continuingGestureRotate;
+      if(stoneReturnDwellStarted&&stoneReturnBlendStartQuat){
+        const raw=stoneClamp01((now-stoneReturnDwellStarted)/STONE_RETURN_DWELL_MS);
+        const t=stoneSmoothstep(raw);
+        state.orientation.slerpQuaternions(stoneReturnBlendStartQuat,target,t);
+        state.angularSpeed=0;
+        state.snapQuat=null;
+        resetUprightStabilizer();
+        if(raw>=1){
+          state.orientation.copy(target);
+          stoneReturnReady=true;
+        }
+      }else{
+        const speedPhase=stoneClamp01(1-state.angularSpeed/STONE_RETURN_SPIN_MIN);
+        const gravity=0.0015+0.030*speedPhase*speedPhase;
+        state.orientation.slerp(target,gravity);
+        const distance=state.orientation.angleTo(target);
+        if(untouched&&distance<=STONE_RETURN_PREVIEW_RADIUS&&state.angularSpeed<=STONE_RETURN_BLEND_SPEED){
+          stoneReturnDwellStarted=now;
+          stoneReturnBlendStartQuat=state.orientation.clone();
+          stoneReturnReady=false;
+          state.angularSpeed=0;
+          state.snapQuat=null;
+          resetUprightStabilizer();
+        }
+      }
+      const amount=stoneReturnAmount();
+      stoneProjectionBlend=amount;
+      const {height}=getViewportSize();
+      const nativeScale=stoneNativeUnitScale(height,state.distance);
+      stonePortalCameraDistance=amount>0.001
+        ? stoneDistanceForScale(height,nativeScale,stoneCurrentFov())
+        : null;
+    };
+    const stoneApplyReturnRecovery=now=>{
+      if(!stoneReturnRecovery||stoneReturnArmed||stoneEntranceTransition) return;
+      const recovery=stoneReturnRecovery;
+      const interacting=state.activePointers.size>0||state.rotating||state.gestureRotating||state.continuingGestureRotate;
+      if(interacting){
+        if(
+          state.orientation.angleTo(recovery.cancelQuat)>STONE_RETURN_CANCEL_ROTATION_EPS||
+          state.angularSpeed>0.0015
+        ) recovery.abandoned=true;
+        return;
+      }
+      if(recovery.abandoned){
+        stoneReturnRecovery=null;
+        return;
+      }
+      if(!recovery.started){
+        recovery.started=now;
+        recovery.startQuat=state.orientation.clone();
+      }
+      const raw=stoneClamp01((now-recovery.started)/recovery.duration);
+      const t=stoneSmoothstep(raw);
+      state.orientation.slerpQuaternions(recovery.startQuat,recovery.targetQuat,t);
+      state.angularSpeed=0;
+      state.snapQuat=null;
+      resetUprightStabilizer();
+      if(raw>=1) stoneReturnRecovery=null;
+    };
+    const applyStonePortalDynamics=()=>{
+      const now=performance.now();
+      stoneApplyEntranceTransition(now);
+      stoneApplyReturnCapture(now);
+      stoneApplyReturnRecovery(now);
+      stoneApplyProjectionRecovery(now);
+    };
+    const stonePortalState=()=>{
+      syncSceneMatrices();
+      camera.lookAt(rootGroup.position);
+      camera.updateMatrixWorld();
+      const canvasRect=renderer.domElement.getBoundingClientRect();
+      const origin=new THREE.Vector3(0,0,0)
+        .applyMatrix4(octaGroup.matrixWorld)
+        .project(camera);
+      const matrix=new THREE.Matrix4().makeRotationFromQuaternion(state.orientation);
+      const elements=matrix.elements;
+      const effectiveDistance=Number.isFinite(stonePortalCameraDistance)?stonePortalCameraDistance:state.distance;
+      const unitScale=canvasRect.height/(2*Math.max(effectiveDistance,0.0001)*Math.tan(THREE.MathUtils.degToRad(camera.fov)*0.5));
+      const returnDistance=stoneReturnDistance();
+      const dwellProgress=stoneReturnDwellStarted
+        ? stoneClamp01((performance.now()-stoneReturnDwellStarted)/STONE_RETURN_DWELL_MS)
+        : 0;
+      return {
+        distance:state.orientation.angleTo(stoneLegacyPortalTargetQuat()),
+        returnDistance,
+        returnAmount:stoneReturnAmount(),
+        returnArmed:stoneReturnArmed,
+        returnReady:stoneReturnReady,
+        entranceHeld:stoneEntranceHeld,
+        returnDwellProgress:dwellProgress,
+        angularSpeed:state.angularSpeed,
+        projectionBlend:stoneProjectionBlend,
+        pose:{
+          yaw:Math.atan2(elements[8],elements[0]),
+          pitch:Math.atan2(elements[6],elements[5])
+        },
+        metrics:{
+          centerX:canvasRect.left+(origin.x+1)*0.5*canvasRect.width,
+          centerY:canvasRect.top+(1-origin.y)*0.5*canvasRect.height,
+          unitScale
+        }
+      };
+    };
+    window.STONE_VIEW={
+      portalState(){
+        return stonePortalState();
+      },
+      portalDistance(){
+        return stonePortalState().distance;
+      },
+      syncFromBlack(yaw,pitch,rect){
+        const clean=stonePortalRect(rect);
+        if(!Number.isFinite(yaw)||!Number.isFinite(pitch)||!clean) return false;
+        if(!stonePortalLayout){
+          const nativeRect=viewport.getBoundingClientRect();
+          stonePortalLayout={
+            viewportStyle:viewport.getAttribute('style'),
+            nativeRect:{left:nativeRect.left,top:nativeRect.top,width:nativeRect.width,height:nativeRect.height},
+            target:state.target.clone(),
+            distance:state.distance
+          };
+        }
+        stoneCompositionBridgeEnabled=true;
+        stoneEntranceTransition=null;
+        stoneSetEntranceHeld(true);
+        stoneReturnArmed=false;
+        stoneReturnDwellStarted=0;
+        stoneReturnBlendStartQuat=null;
+        stoneReturnRecovery=null;
+        stoneReturnReady=false;
+        stoneProjectionRecovery=null;
+        setStonePortalViewportRect(clean);
+        state.orientation.copy(stonePortalQuatFrom42(yaw,pitch));
+        state.snapQuat=null;
+        state.angularSpeed=0;
+        resetUprightStabilizer();
+        state.panVel.set(0,0,0);
+        state.zoomVel=0;
+        state.target.set(0,0,0);
+        stoneProjectionBlend=1;
+        stonePortalCameraDistance=stoneDistanceForScale(clean.height,stoneBlackUnitScale(clean),STONE_SEAM_FOV);
+        applyStonePortalCamera();
+        renderStonePortalSnapshot();
+        invalidateRender();
+        return true;
+      },
+      cancelPortalPreview(){
+        stoneEntranceTransition=null;
+        stoneSetEntranceHeld(false);
+        stoneProjectionBlend=0;
+        stonePortalCameraDistance=null;
+        restoreStonePortalViewport();
+        return true;
+      },
+      activateFromPortal(){
+        if(!stonePortalLayout) return false;
+        stoneCompositionBridgeEnabled=true;
+        stoneSetEntranceHeld(true);
+        state.angularSpeed=0;
+        state.snapQuat=null;
+        resetUprightStabilizer();
+        state.panVel.set(0,0,0);
+        state.zoomVel=0;
+        invalidateRender();
+        return true;
+      },
+      wakeFromPortal(){
+        if(!stoneEntranceHeld) return false;
+        return stoneBeginEntranceTransition();
+      },
+      cancelReturnCapture(){
+        return stoneCancelReturnCapture();
+      },
+      setPortalOrientation(){
+        state.orientation.copy(stoneLegacyPortalTargetQuat());
+        state.snapQuat=null;
+        state.angularSpeed=0;
+        resetUprightStabilizer();
+        state.panVel.set(0,0,0);
+        state.zoomVel=0;
+        state.target.set(0,0,0);
+        state.distance=4.25;
+        stoneProjectionBlend=0;
+        stonePortalCameraDistance=null;
+        invalidateRender();
+      },
+      request(view,distance){
+        let quat=null;
+        if(view==='default'){
+          quat=new THREE.Quaternion();
+          state.target.set(0,0,0);
+          state.panVel.set(0,0,0);
+        }else if(view==='top'){
+          quat=makeCanonicalQuat(0,Math.PI/2);
+        }else if(view==='bottom'){
+          quat=makeCanonicalQuat(0,-Math.PI/2);
+        }else if(view==='side'){
+          quat=makeCanonicalQuat(0,0);
+        }else if(view==='collapse'){
+          quat=makeCanonicalQuat(0,-0.22);
+        }else{
+          return;
+        }
+        startSoftSnap(quat);
+        if(Number.isFinite(distance)){
+          const targetDistance=Math.max(1.7,Math.min(12,distance));
+          state.zoomVel=(targetDistance-state.distance)*(1-ZOOM_DAMP);
+        }
+      },
+      setPrejudice(active){
+        const on=!!active;
+        stonePrejudicePresentation=on;
+        pointerMarker.visible=stonePointerVisibility();
+        stoneEquatorLine.material.color.setHex(on?0xdc2626:0x94a3b8);
+        stoneEquatorLine.material.opacity=on?0.9:0.28;
+        stoneEquatorLine.material.needsUpdate=true;
+        invalidateRender();
+      },
+      setDoctrineRegion(points){
+        const clean=Array.isArray(points)?points.filter(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)):[];
+        stoneDoctrineMesh.visible=false;
+        const positions=[];
+        for(const raw of clean){
+          const p=new THREE.Vector3(raw[0],raw[1],raw[2]);
+          const n=getOctaSurfaceNormal(p);
+          p.addScaledVector(n,0.012);
+          positions.push(p.x,p.y,p.z);
+        }
+        const geometry=new THREE.BufferGeometry();
+        if(positions.length) geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+        stoneDoctrineRegion.geometry.dispose();
+        stoneDoctrineRegion.geometry=geometry;
+        stoneDoctrineRegion.visible=positions.length>0;
+        stoneDoctrinePresentation=stoneDoctrineRegion.visible;
+        pointerMarker.visible=stonePointerVisibility();
+        invalidateRender();
+      },
+      setDoctrineRegionMesh(triangles){
+        try{
+          const clean=Array.isArray(triangles)?triangles.filter(t=>Array.isArray(t)&&t.length===3&&t.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))):[];
+          if(!clean.length){
+            clearDoctrineVisuals();
+            invalidateRender();
+            return true;
+          }
+          const positions=[];
+          for(const tri of clean){
+            for(const raw of tri){
+              const p=new THREE.Vector3(raw[0],raw[1],raw[2]);
+              const n=getOctaSurfaceNormal(p);
+              p.addScaledVector(n,0.010);
+              positions.push(p.x,p.y,p.z);
+            }
+          }
+          if(positions.length<9) return false;
+          const geometry=new THREE.BufferGeometry();
+          geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+          stoneDoctrineMesh.geometry.dispose();
+          stoneDoctrineMesh.geometry=geometry;
+          stoneDoctrineRegion.visible=false;
+          stoneDoctrineMesh.visible=true;
+          stoneDoctrinePresentation=true;
+          pointerMarker.visible=stonePointerVisibility();
+          invalidateRender();
+          return true;
+        }catch(err){
+          console.warn('Doctrine mesh fallback:',err);
+          return false;
+        }
+      },
+      getState(){
+        return {
+          distance:state.distance,
+          snappedTopBottom:state.snappedTopBottom,
+          snapActive:!!state.snapQuat,
+          pointerVisible:pointerMarker.visible,
+          equatorColor:'#'+stoneEquatorLine.material.color.getHexString(),
+          equatorOpacity:stoneEquatorLine.material.opacity,
+          doctrineRegionVisible:stoneDoctrineMesh.visible||stoneDoctrineRegion.visible,
+          doctrineRegionMode:stoneDoctrineMesh.visible?'mesh':stoneDoctrineRegion.visible?'points':'none',
+          doctrineRegionPointCount:stoneDoctrineRegion.geometry.getAttribute('position')?.count||0,
+          doctrineRegionTriangleCount:(stoneDoctrineMesh.geometry.getAttribute('position')?.count||0)/3,
+          orientation:[state.orientation.x,state.orientation.y,state.orientation.z,state.orientation.w]
+        };
+      }
+    };`;
+        if(!core.includes(viewAnchor)) throw new Error('Native view anchor was not found.');
+        core=core.replace(viewAnchor,viewBridge);
+
+        const settleThrowAnchor=`    function settleThrowAfterRelease() {
+      const topBottom = getTopBottomSnapInfo();`;
+        const settleThrowReplacement=`    function settleThrowAfterRelease() {
+      if (stoneArmReturnFromThrow()) return true;
+      const topBottom = getTopBottomSnapInfo();`;
+        if(!core.includes(settleThrowAnchor)) throw new Error('Throw release anchor was not found.');
+        core=core.replace(settleThrowAnchor,settleThrowReplacement);
+
+        const pointerDownAnchor=`    renderer.domElement.addEventListener('pointerdown', (e) => {
+      rememberPointer(e);`;
+        const pointerDownReplacement=`    renderer.domElement.addEventListener('pointerdown', (e) => {
+      stoneCancelReturnCapture();
+      rememberPointer(e);`;
+        if(!core.includes(pointerDownAnchor)) throw new Error('Pointer-down anchor was not found.');
+        core=core.replace(pointerDownAnchor,pointerDownReplacement);
+
+        const singleReleaseAnchor=`        viewport.classList.remove('rotating');
+        maybeSnapView();`;
+        const singleReleaseReplacement=`        viewport.classList.remove('rotating');
+        if (!stoneArmReturnFromThrow()) maybeSnapView();`;
+        if(!core.includes(singleReleaseAnchor)) throw new Error('Single-spin release anchor was not found.');
+        core=core.replace(singleReleaseAnchor,singleReleaseReplacement);
+
+        const movingAnchor=`      const moving =
+        state.rotating ||`;
+        const movingReplacement=`      const moving =
+        stoneReturnArmed ||
+        Boolean(stoneEntranceTransition) ||
+        Boolean(stoneReturnRecovery) ||
+        Boolean(stoneProjectionRecovery) ||
+        state.rotating ||`;
+        if(!core.includes(movingAnchor)) throw new Error('Animation moving anchor was not found.');
+        core=core.replace(movingAnchor,movingReplacement);
+
+        const pointerVisibilityAnchor="pointerMarker.visible = !state.snappedTopBottom && state.uiMode !== 'editor' && state.uiMode !== 'questions';";
+        const pointerVisibilityPatched="pointerMarker.visible = !stoneDoctrinePresentation && !stonePrejudicePresentation && !state.snappedTopBottom && state.uiMode !== 'editor' && state.uiMode !== 'questions';";
+        if(!core.includes(pointerVisibilityAnchor)) throw new Error('Pointer visibility anchor was not found.');
+        core=core.replace(pointerVisibilityAnchor,pointerVisibilityPatched);
+
+        core=core.replace('</body>','<script src="worldview-layer.js?v=stone-v11-20261028"><\/script><script src="stone-data-v2.js?v=stone-v11-20261028"><\/script><script src="stone-readings-core-v2.js?v=stone-v11-20261028"><\/script><script src="stone-readings-more-v2.js?v=stone-v11-20261028"><\/script><script src="stone-referents-v4.js?v=stone-v11-20261028"><\/script><script src="stone-semantics-v5.js?v=semantics-20261117"><\/script><script src="stone-doctrines-v6.js?v=stone-v11-20261028"><\/script><script src="stone-ui-v2.js?v=stone-v13-20261117"><\/script><script src="stone-polish-v3.js?v=stone-v11-20261028"><\/script></body>');
+        frame.addEventListener('load',()=>{
+  const inner=frame.contentWindow;
+  if(!inner) return;
+  if(portalPreviewMode||portalArrival){
+    inner.STONE_VIEW?.setPortalOrientation?.();
+  }
+  inner.addEventListener('pointerdown',event=>{
+    activePortalPointers.add(event.pointerId);
+    if(embeddedMode) inner.STONE_VIEW?.wakeFromPortal?.();
+  },true);
+  inner.addEventListener('pointerup',event=>{
+    activePortalPointers.delete(event.pointerId);
+    if(embeddedMode){
+      const releasedState=inner.STONE_VIEW?.portalState?.()??null;
+      window.parent.postMessage({type:'stone-atlas-release',state:releasedState},'*');
+      return;
+    }
+    setTimeout(()=>{
+      if(activePortalPointers.size===0) commitReturnPortal();
+    },0);
+  },true);
+  inner.addEventListener('pointercancel',event=>{
+    activePortalPointers.delete(event.pointerId);
+    if(embeddedMode){
+      window.parent.postMessage({type:'stone-atlas-cancel'},'*');
+    }
+  },true);
+  if(portalArrival) history.replaceState(null,'',location.pathname);
+  if(embeddedMode) window.parent.postMessage({type:'stone-atlas-ready'},'*');
+},{once:true});
+frame.srcdoc=core;
+        frame.hidden=false;
+        boot.remove();
+        if(embeddedMode){
+          window.STONE_EMBED={
+  syncFromBlack(yaw,pitch,rect){
+    return frame.contentWindow?.STONE_VIEW?.syncFromBlack?.(yaw,pitch,rect)??false;
+  },
+  cancelBlackPreview(){
+    return frame.contentWindow?.STONE_VIEW?.cancelPortalPreview?.()??false;
+  },
+  activateAtlas(){
+    return frame.contentWindow?.STONE_VIEW?.activateFromPortal?.()??false;
+  },
+  portalState(){
+    return frame.contentWindow?.STONE_VIEW?.portalState?.()??null;
+  }
+};
+const postEmbeddedState=()=>{
+            const state=frame.contentWindow?.STONE_VIEW?.portalState?.()??null;
+            if(state){
+              window.parent.postMessage({
+                type:'stone-atlas-state',
+                state,
+                pointerActive:activePortalPointers.size>0
+              },'*');
+            }
+            requestAnimationFrame(postEmbeddedState);
+          };
+          window.addEventListener('message',event=>{
+            if(event.source!==window.parent) return;
+            const data=event.data||{};
+            const view=frame.contentWindow?.STONE_VIEW;
+            if(!view) return;
+            if(data.type==='stone-composition-sync-from-black'){
+              view.syncFromBlack?.(data.yaw,data.pitch,data.rect);
+              return;
+            }
+            if(data.type==='stone-composition-cancel-black-preview'){
+              view.cancelPortalPreview?.();
+              return;
+            }
+            if(data.type==='stone-composition-activate-atlas'){
+              view.activateFromPortal?.();
+            }
+          });
+          requestAnimationFrame(postEmbeddedState);
+        }else if(!portalPreviewMode){
+          requestAnimationFrame(updatePortalPreview);
+        }
+      }catch(err){
+        boot.textContent='The Philosopher\'s Stone could not start: '+err.message;
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="The Philosopher&#39;s Stone">
+  <meta name="apple-mobile-web-app-title" content="Structure of Judgment">
   <link rel="manifest" href="./pwa.webmanifest">
-  <title>The Philosopher's Stone</title>
+  <title>Structure of Judgment</title>
   <style>
     :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#f8fafc;background:#000}
     *{box-sizing:border-box}
@@ -26,7 +26,7 @@
 </head>
 <body>
   <main>
-    <h1>The Philosopher's Stone</h1>
+    <h1>Structure of Judgment</h1>
     <p>Install for offline use.</p>
     <div id="status">Preparing offline copy…</div>
     <div class="actions">
@@ -50,8 +50,9 @@
       const installSteps = document.getElementById('installSteps');
       const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
-      const ATLAS_WORKER = '/epistemic-octahedron/philosophers-stone-atlas/service-worker.js';
-      const ATLAS_SCOPE = '/epistemic-octahedron/philosophers-stone-atlas/';
+      const ROOT_SCOPE = new URL('./', location.href).href;
+      const ATLAS_WORKER = new URL('./atlas/service-worker.js', location.href).href;
+      const ATLAS_SCOPE = new URL('./atlas/', location.href).href;
 
       const setStatus = text => { statusEl.textContent = text; };
 
@@ -145,8 +146,8 @@
         setStatus('Updating offline copy…');
         try {
           const registrations = await navigator.serviceWorker.getRegistrations();
-          const mainRegistration = registrations.find(reg => reg.scope.endsWith('/42/'));
-          const atlasRegistration = registrations.find(reg => reg.scope.includes('/epistemic-octahedron/philosophers-stone-atlas/'));
+          const mainRegistration = registrations.find(reg => reg.scope === ROOT_SCOPE);
+          const atlasRegistration = registrations.find(reg => reg.scope === ATLAS_SCOPE);
           if (!mainRegistration || !atlasRegistration) throw new Error('One of the offline workers is not registered.');
           await sendUpdate(mainRegistration);
           await sendUpdate(atlasRegistration);

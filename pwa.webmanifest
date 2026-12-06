@@ -1,8 +1,8 @@
 {
-  "name": "The Philosopher's Stone",
-  "short_name": "The Philosopher's Stone",
-  "id": "./pwa.html",
-  "start_url": "./pwa.html",
+  "name": "Structure of Judgment",
+  "short_name": "Structure of Judgment",
+  "id": "./",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#000000",

@@ -1,5 +1,8 @@
-const CACHE_NAME = 'epistemic-octahedron-complete-offline-v8';
-const CACHE_PREFIX = 'epistemic-octahedron-complete-offline-';
+const CACHE_NAME = 'structure-of-judgment-complete-offline-v1';
+const CACHE_PREFIXES = [
+  'structure-of-judgment-complete-offline-',
+  'epistemic-octahedron-complete-offline-'
+];
 
 const PRECACHE = [
   './',
@@ -24,7 +27,7 @@ self.addEventListener('activate', event => {
     const names = await caches.keys();
     await Promise.all(
       names
-        .filter(name => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+        .filter(name => CACHE_PREFIXES.some(prefix => name.startsWith(prefix)) && name !== CACHE_NAME)
         .map(name => caches.delete(name))
     );
     await self.clients.claim();
