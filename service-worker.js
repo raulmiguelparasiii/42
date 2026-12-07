@@ -1,4 +1,4 @@
-const CACHE_NAME = 'structure-of-judgment-complete-offline-v1';
+const CACHE_NAME = 'structure-of-judgment-complete-offline-v2';
 const CACHE_PREFIXES = [
   'structure-of-judgment-complete-offline-',
   'epistemic-octahedron-complete-offline-'
@@ -34,17 +34,50 @@ self.addEventListener('activate', event => {
   })());
 });
 
+async function serveAudioRange(cached, range) {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(range.trim());
+  if (!match || (!match[1] && !match[2])) return cached;
+
+  const blob = await cached.blob();
+  const size = blob.size;
+  const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+
+  const headers = new Headers(cached.headers);
+  headers.delete('Content-Encoding');
+  headers.set('Accept-Ranges', 'bytes');
+
+  if (start >= size || end < start) {
+    headers.set('Content-Range', `bytes */${size}`);
+    headers.set('Content-Length', '0');
+    return new Response(null, { status: 416, headers });
+  }
+
+  headers.set('Content-Range', `bytes ${start}-${end}/${size}`);
+  headers.set('Content-Length', String(end - start + 1));
+  return new Response(blob.slice(start, end + 1), { status: 206, headers });
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
 
   event.respondWith((async () => {
     const cached = await caches.match(request, { ignoreSearch: true });
-    if (cached) return cached;
+    if (cached) {
+      const audioUrl = new URL('./script.mp3', self.location.href);
+      const url = new URL(request.url);
+      const range = request.headers.get('Range');
+      if (range && cached.status === 200 &&
+          url.origin === audioUrl.origin && url.pathname === audioUrl.pathname) {
+        return serveAudioRange(cached, range);
+      }
+      return cached;
+    }
 
     try {
       const response = await fetch(request);
-      if (response && response.ok && new URL(request.url).origin === self.location.origin) {
+      if (response && response.ok && response.status !== 206 && new URL(request.url).origin === self.location.origin) {
         const cache = await caches.open(CACHE_NAME);
         cache.put(request, response.clone()).catch(() => {});
       }
