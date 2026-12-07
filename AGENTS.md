@@ -75,6 +75,7 @@ The public deployment is built into `dist/` by `build.sh`. Repository-only proje
 - `index.html` — complete black-site shell, Structure of Judgment identity, octahedron geometry/projection, inertial drag + magnetic snapping, set-angle overlay rendering, top-view first-principles reading, guided geometry explainer, and silent offline registration.
 - `atlas/` — same-origin Philosopher’s Stone Atlas runtime plus the current anonymous downloadable PDF.
 - `build.sh` — creates the production-only `dist/` output; excludes project memory, figures, and publication archives.
+- `narration-worker.mjs` — serves byte ranges for first-load narration on the custom domain before the offline cache takes over.
 - `_headers` — Cloudflare Pages security/cache headers copied into production.
 
 ## Threshold for splitting files
