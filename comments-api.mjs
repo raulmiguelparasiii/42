@@ -33,7 +33,7 @@ async function readBody(req){
 }
 async function limited(db,req,env,author){
  // A rotating one-minute HMAC of the network address is used solely for anti-flooding.
- // It is not returned, attached to comments, or retained beyond brief rate-limit buckets.
+ // It is not returned or attached to comments. Expired buckets are removed on the next write.
  if(!env.COMMENTS_RATE_SECRET)return false;
  const bucket=Math.floor(Date.now()/60000),ip=req.headers.get('CF-Connecting-IP')||'unknown';
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.COMMENTS_RATE_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -58,6 +58,12 @@ export async function commentsAPI(req,env){
    if(route==='/tags'){
     const search=(q.get('q')||'').slice(0,100),offset=Math.min(num(q.get('offset')),100000);
     return json({tags:await list(db,'SELECT tag,count FROM tag_counts WHERE instr(lower(tag),lower(?))>0 OR ?=\'\' ORDER BY count DESC,tag COLLATE BINARY LIMIT 50 OFFSET ?',[search,search,offset])});
+   }
+   if(route==='/tag-counts'){
+    const tags=safeParse(q.get('tags')||'[]',[]);
+    if(!Array.isArray(tags)||tags.length>64||tags.some(t=>typeof t!=='string'||t.length>100))return err('Invalid tags');
+    if(!tags.length)return json({tags:[]});
+    return json({tags:await list(db,'SELECT tag,count FROM tag_counts WHERE tag IN ('+tags.map(()=>'?').join(',')+')',tags)});
    }
    if(route==='/distribution'){
     const tag=cleanTag(q.get('tag')),offset=Math.min(num(q.get('offset')),100000);
@@ -99,7 +105,7 @@ export async function commentsAPI(req,env){
     }else{
      rows=await list(db,base+where(before?'c.id<?':'')+' ORDER BY c.id DESC LIMIT '+(PAGE+1),before?[...args,before]:args);more=rows.length>PAGE;rows=rows.slice(0,PAGE).reverse();
     }
-    return json({messages:await hydrate(db,rows),more,rootDepth:root?.depth||0,cursor:mode==='tree'?rows.at(-1)?.path:null});
+    return json({messages:await hydrate(db,rows),more,rootDepth:root?.depth||0,cursor:mode==='tree'?rows.at(-1)?.path:null,time:Date.now()});
    }
    if(route==='/poll'){
     const after=num(q.get('after')),mode=q.get('mode')||'all',value=q.get('value')||'',group=num(q.get('cluster'));

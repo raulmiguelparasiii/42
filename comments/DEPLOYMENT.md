@@ -9,8 +9,10 @@ Off by default. Do not enable until deployment, security checks and legal respon
 5. To enable: UPDATE settings SET value='1' WHERE key='enabled'; To disable: UPDATE settings SET value='0' WHERE key='enabled'; Run in D1 console or via wrangler d1 execute. Every API request checks this switch; stored comments are untouched.
 6. Export database backups independently. There is no expiration mechanism. Storage/usage limits are finite.
 
-A browser-held 256-bit secret authenticates authors; a derived public 96-bit identifier is displayed in shortened form. Clearing local storage or using a different device creates a new identity. The nickname persists locally and each published message preserves its historical nickname. No routine editorial moderation. The disclaimer is not a legal immunity or a guarantee of anonymity from infrastructure operators.
+A browser-held 256-bit secret authenticates authors; a derived public 96-bit identifier is displayed compactly as a full 16-character URL-safe encoding. Clearing local storage or using a different device creates a new identity. The nickname persists locally and each published message preserves its historical nickname. No routine editorial moderation. The disclaimer is not a legal immunity or a guarantee of anonymity from infrastructure operators.
 
 Participation Distribution groups by shared anonymous ID, normalized matching text, or matching sets of at least six distinctive words within a case-sensitive tag. Connected matches form clusters. It does not establish coordination, bots, or real human diversity. The bar is 4px; large distributions show the largest 200 groups and a remainder control. Review high-volume performance before a major release.
 
 Comments are online-only. Both service workers bypass the live API; the Atlas and paper remain offline-capable. Permalinks use /atlas/?comment=ID.
+
+The automated checks use a local SQLite-backed D1-shaped adapter and browser tests against a local static server, not the production Cloudflare database. Mobile software-keyboard behavior and production rate limiting still require real-device/deployment verification.
