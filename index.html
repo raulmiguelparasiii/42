@@ -1787,15 +1787,16 @@ The question is whether we let it change how we understand, what we value, and w
 
       const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const mobileGestureMedia = matchMedia('(max-width: 700px)');
+      // These describe unresolved one-sidedness, not appropriate emphasis.
       const TOP_TRACKER_READINGS = [
-        'Welfarism',
-        'Romanticism',
-        'Interpretivism',
-        'Realism',
-        'Pragmatism',
-        'Rationalism',
-        'Evidentialism',
-        'Advocacy'
+        'Welfare bias',                // E
+        'Welfare + context bias',      // E + W
+        'Context bias',                // W
+        'Constraint + context bias',   // P + W
+        'Constraint bias',             // P
+        'Constraint + evidence bias',  // P + K
+        'Evidence bias',               // K
+        'Welfare + evidence bias'      // E + K
       ];
       const TOP_TRACKER_LOBES = [
         { x: 0, z: -1, direction: 1 },
