@@ -64,7 +64,7 @@ try{
     assert.ok(Math.abs(await nativePanel.evaluate(el=>el.getBoundingClientRect().height)-initialHeight)<5,'Second click restores compact panel');
     await comments.click();await page.waitForTimeout(350);
     assert.ok(await nativePanel.evaluate(el=>el.getBoundingClientRect().height)>initialHeight+100);
-   }else assert.ok(Math.abs(await nativePanel.evaluate(el=>el.getBoundingClientRect().height)-initialHeight)<5);
+   }else{assert.equal(await comments.getAttribute('aria-expanded'),'false');assert.equal(await nativePanel.evaluate(el=>el.ownerDocument.body.classList.contains('stone-comments-expanded')),false)}
    await panel.getByRole('button',{name:'Proceed',exact:true}).click();
    const input=panel.locator('.sc-input'),tag=panel.locator('.sc-tag-input');
    await visible(input);
@@ -89,7 +89,7 @@ try{
    assert.equal(await original.locator('.sc-id').innerText().then(t=>t.length),9);
    assert.ok(await original.evaluate(el=>parseFloat(getComputedStyle(el).borderLeftWidth)>=2));
    const readMore=original.locator('[data-act="long"]');await visible(readMore);await readMore.click();assert.equal(await readMore.getAttribute('aria-expanded'),'true');await readMore.click();assert.equal(await readMore.getAttribute('aria-expanded'),'false');
-   await original.locator('.sc-body').click();await visible(panel.locator('.sc-pending'));
+   await original.locator('.sc-body').click({position:{x:12,y:8}});await visible(panel.locator('.sc-pending'));
    await tag.fill('Maturity,');await input.fill(phrase+' reply');if(mobile)await send.tap();else await input.press('Enter');
    const response=panel.locator('article.sc-message').filter({hasText:phrase+' reply'}).first();await visible(response);
    await visible(original.locator('[data-act="tree"]'));assert.equal(await response.locator('[data-act="tree"]').count(),0);
