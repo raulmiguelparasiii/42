@@ -32,3 +32,9 @@ jobs:
           test ! -e dist/AGENTS.md
           test ! -e dist/comments
           test ! -e dist/comments-api.mjs
+      - name: Install browser test dependency
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install chromium
+      - name: Desktop and mobile Atlas interaction checks
+        run: node --experimental-sqlite comments/browser-test.mjs
