@@ -26,6 +26,7 @@
       .mode-toggle{grid-template-columns:repeat(4,minmax(0,1fr))!important}
       @media(max-width:759px){
         body.stone-comments-resizing #ui>.panel.section{transition:height 260ms ease,max-height 260ms ease}
+        body.stone-comments-expanded #resetBtn,body.stone-comments-resizing #resetBtn{visibility:hidden!important;pointer-events:none!important}
         body.stone-comments-expanded #ui>.panel.section{height:calc(100dvh - var(--ui-lift,0px) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))!important;max-height:calc(100dvh - var(--ui-lift,0px) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))!important;background:var(--surface-strong,#fff)}
       }
       @media(prefers-reduced-motion:reduce){body.stone-comments-resizing #ui>.panel.section{transition:none!important}}

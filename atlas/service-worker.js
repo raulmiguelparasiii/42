@@ -1,4 +1,4 @@
-const CACHE_NAME = 'philosophers-stone-atlas-offline-v24';
+const CACHE_NAME = 'philosophers-stone-atlas-offline-v25';
 // revision: Desktop Atlas entrance and single-column Semantics.
 const CACHE_PREFIX = 'philosophers-stone-atlas-offline-';
 
