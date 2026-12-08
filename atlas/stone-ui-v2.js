@@ -23,7 +23,7 @@
   function installStyles(){
     const s=document.createElement('style');
     s.textContent=`
-      .mode-toggle{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+      .mode-toggle{grid-template-columns:repeat(4,minmax(0,1fr))!important}
       .stone-ref-selector{flex:0 0 72px;height:72px;margin:-3px 0 8px;display:grid;place-items:center;overflow:hidden}
       .stone-ref-selector[hidden]{display:none!important}
       .stone-ref-wheel{position:relative;width:min(184px,72vw);height:72px;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;scroll-behavior:smooth;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:22px 0;mask-image:linear-gradient(to bottom,transparent 0,#000 25%,#000 75%,transparent 100%);-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 25%,#000 75%,transparent 100%)}
@@ -217,7 +217,7 @@
     return {selector,custom,select,applyVisibility,destroy:()=>cancelAnimationFrame(raf)};
   }
 
-  function installThreeTabs(worldviewPanel,plotBtn,referentBtn,questionsBtn,editorBtn,referentUI){
+  function installFourTabs(worldviewPanel,plotBtn,referentBtn,questionsBtn,editorBtn,referentUI){
     const nav=referentBtn.parentElement;
     if(!nav) return;
 
@@ -249,6 +249,36 @@
       referentUI.custom.insertAdjacentElement('afterend',semanticsPanel);
     }
 
+    const commentsBtn=referentBtn.cloneNode(false);
+    commentsBtn.id='stoneCommentsTab';
+    commentsBtn.textContent='Comments';
+    commentsBtn.removeAttribute('data-mode');
+    commentsBtn.setAttribute('aria-controls','stoneCommentsPanel');
+    commentsBtn.classList.remove('active','selected');
+    commentsBtn.setAttribute('aria-selected','false');
+    nav.appendChild(commentsBtn);
+    const commentsPanel=document.createElement('div');
+    commentsPanel.id='stoneCommentsPanel';
+    commentsPanel.className='panel-page';
+    commentsPanel.hidden=true;
+    semanticsPanel.insertAdjacentElement('afterend',commentsPanel);
+    let comments=null;
+    const setCommentsActive=on=>{
+      commentsPanel.hidden=!on;
+      commentsBtn.classList.toggle('active',on);
+      commentsBtn.setAttribute('aria-selected',String(on));
+      if(on){
+        setSemanticsActive(false);
+        for(const el of [$('#plotPanel'),worldviewPanel,referentUI.selector,referentUI.custom])if(el)el.hidden=true;
+        for(const b of [plotBtn,referentBtn,semanticsBtn]){
+          b.classList.remove('active','selected');
+          b.setAttribute('aria-selected','false');
+        }
+        if(!comments)comments=window.STONE_COMMENTS?.mount(commentsPanel);
+        comments?.activate();
+      }else comments?.deactivate();
+    };
+
     const setSemanticsActive=on=>{
       semanticsPanel.hidden=!on;
       if(on){
@@ -267,9 +297,10 @@
       }
     };
 
-    semanticsBtn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();setSemanticsActive(true);});
-    plotBtn.addEventListener('click',()=>setTimeout(()=>{setSemanticsActive(false);referentUI.selector.hidden=true;referentUI.custom.hidden=true;},0));
-    referentBtn.addEventListener('click',()=>setTimeout(()=>{setSemanticsActive(false);referentUI.applyVisibility();},0));
+    commentsBtn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();setCommentsActive(true);});
+    semanticsBtn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();setCommentsActive(false);setSemanticsActive(true);});
+    plotBtn.addEventListener('click',()=>setTimeout(()=>{setCommentsActive(false);setSemanticsActive(false);referentUI.selector.hidden=true;referentUI.custom.hidden=true;},0));
+    referentBtn.addEventListener('click',()=>setTimeout(()=>{setCommentsActive(false);setSemanticsActive(false);referentUI.applyVisibility();},0));
   }
 
   function boot(attempt=0){
@@ -288,7 +319,11 @@
     referentBtn.textContent='Referent';
     const referentUI=installReferents(worldviewPanel,referentBtn);
     if(!referentUI){if(attempt<80)setTimeout(()=>boot(attempt+1),50);return;}
-    installThreeTabs(worldviewPanel,plotBtn,referentBtn,questionsBtn,editorBtn,referentUI);
+    installFourTabs(worldviewPanel,plotBtn,referentBtn,questionsBtn,editorBtn,referentUI);
+    try{
+      const id=new URLSearchParams(window.parent.location.search).get('comment');
+      if(/^\d{1,15}$/.test(id||''))$('#stoneCommentsTab')?.click();
+    }catch{}
   }
 
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>boot());

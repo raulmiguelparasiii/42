@@ -66,6 +66,14 @@ export async function commentsAPI(req,env){
     const stats=await one(db,'SELECT COUNT(*) AS groups FROM tag_clusters WHERE tag=?',[tag]);
     return json({total,groups,groupCount:stats?.groups||0,offset});
    }
+   if(route==='/pattern'){
+    const tag=cleanTag(q.get('tag')),cluster=num(q.get('cluster'));
+    const stats=await one(db,'SELECT COUNT(*) AS count,COUNT(DISTINCT author) AS authors FROM comment_tags WHERE tag=? AND cluster=?',[tag,cluster]);
+    const repeated=await one(db,'SELECT COUNT(*) AS n FROM (SELECT author FROM comment_tags WHERE tag=? AND cluster=? GROUP BY author HAVING COUNT(*)>1)',[tag,cluster]);
+    const exact=await one(db,'SELECT COUNT(*) AS n FROM (SELECT exact_key FROM comment_tags WHERE tag=? AND cluster=? GROUP BY exact_key HAVING COUNT(DISTINCT author)>1)',[tag,cluster]);
+    const word=await one(db,"SELECT COUNT(*) AS n FROM (SELECT word_key FROM comment_tags WHERE tag=? AND cluster=? AND word_key<>'' GROUP BY word_key HAVING COUNT(DISTINCT author)>1)",[tag,cluster]);
+    return json({...stats,repeated:repeated?.n||0,exact:exact?.n||0,word:word?.n||0});
+   }
    if(route==='/message'){
     const id=num(q.get('id'));const r=await list(db,select+' WHERE c.id=?',[id]);return r.length?json({message:(await hydrate(db,r))[0]}):err('Comment unavailable',404);
    }
