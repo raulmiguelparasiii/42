@@ -18,5 +18,12 @@
       "pattern": "structureofjudgement.com",
       "custom_domain": true
     }
+  ],
+  "d1_databases": [
+    {
+      "binding": "COMMENTS_DB",
+      "database_name": "structure-discussion",
+      "database_id": "2786f5c3-86f1-4a94-bff3-7faacf538a3e"
+    }
   ]
 }
