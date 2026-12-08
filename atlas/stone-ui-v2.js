@@ -24,6 +24,11 @@
     const s=document.createElement('style');
     s.textContent=`
       .mode-toggle{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+      @media(max-width:759px){
+        body.stone-comments-resizing #ui>.panel.section{transition:height 260ms ease,max-height 260ms ease}
+        body.stone-comments-expanded #ui>.panel.section{height:calc(100dvh - var(--ui-lift,0px) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))!important;max-height:calc(100dvh - var(--ui-lift,0px) - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))!important;background:var(--surface-strong,#fff)}
+      }
+      @media(prefers-reduced-motion:reduce){body.stone-comments-resizing #ui>.panel.section{transition:none!important}}
       .stone-ref-selector{flex:0 0 72px;height:72px;margin:-3px 0 8px;display:grid;place-items:center;overflow:hidden}
       .stone-ref-selector[hidden]{display:none!important}
       .stone-ref-wheel{position:relative;width:min(184px,72vw);height:72px;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;scroll-behavior:smooth;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:22px 0;mask-image:linear-gradient(to bottom,transparent 0,#000 25%,#000 75%,transparent 100%);-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 25%,#000 75%,transparent 100%)}
@@ -262,7 +267,19 @@
     commentsPanel.className='panel-page';
     commentsPanel.hidden=true;
     semanticsPanel.insertAdjacentElement('afterend',commentsPanel);
-    let comments=null;
+    let comments=null,resizeTimer=0;
+    const mobile=window.matchMedia('(max-width:759px)');
+    const setExpanded=on=>{
+      const next=Boolean(on&&mobile.matches);
+      if(document.body.classList.contains('stone-comments-expanded')!==next){
+        clearTimeout(resizeTimer);document.body.classList.add('stone-comments-resizing');
+        document.body.classList.toggle('stone-comments-expanded',next);
+        resizeTimer=setTimeout(()=>document.body.classList.remove('stone-comments-resizing'),300);
+      }
+      commentsBtn.setAttribute('aria-expanded',String(next));
+    };
+    mobile.addEventListener('change',()=>{if(!mobile.matches)setExpanded(false)});
+    commentsBtn.setAttribute('aria-expanded','false');
     const setCommentsActive=on=>{
       commentsPanel.hidden=!on;
       commentsBtn.classList.toggle('active',on);
@@ -276,7 +293,7 @@
         }
         if(!comments)comments=window.STONE_COMMENTS?.mount(commentsPanel);
         comments?.activate();
-      }else comments?.deactivate();
+      }else{setExpanded(false);comments?.deactivate();}
     };
 
     const setSemanticsActive=on=>{
@@ -297,7 +314,7 @@
       }
     };
 
-    commentsBtn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();setCommentsActive(true);});
+    commentsBtn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(!commentsPanel.hidden){if(mobile.matches)setExpanded(!document.body.classList.contains('stone-comments-expanded'));return}setCommentsActive(true);setExpanded(true);});
     semanticsBtn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();setCommentsActive(false);setSemanticsActive(true);});
     plotBtn.addEventListener('click',()=>setTimeout(()=>{setCommentsActive(false);setSemanticsActive(false);referentUI.selector.hidden=true;referentUI.custom.hidden=true;},0));
     referentBtn.addEventListener('click',()=>setTimeout(()=>{setCommentsActive(false);setSemanticsActive(false);referentUI.applyVisibility();},0));

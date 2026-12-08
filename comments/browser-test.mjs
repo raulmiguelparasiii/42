@@ -54,10 +54,21 @@ try{
    assert.equal(apiCalls,0,'No API work while Plot is active');
    await referent.click();await visible(frame.locator('.stone-ref-selector'));
    await semantics.click();await visible(frame.locator('#stoneSemanticsPanel'));await hidden(plot);
+   const nativePanel=frame.locator('#ui>.panel.section');
+   const initialHeight=await nativePanel.evaluate(el=>el.getBoundingClientRect().height);
    await comments.click();await visible(panel);await hidden(frame.locator('#stoneSemanticsPanel'));
+   if(mobile){
+    await page.waitForTimeout(350);const large=await nativePanel.evaluate(el=>el.getBoundingClientRect().height);
+    assert.ok(large>initialHeight+100,'Mobile comments panel expands');
+    await comments.click();await page.waitForTimeout(350);
+    assert.ok(Math.abs(await nativePanel.evaluate(el=>el.getBoundingClientRect().height)-initialHeight)<5,'Second click restores compact panel');
+    await comments.click();await page.waitForTimeout(350);
+    assert.ok(await nativePanel.evaluate(el=>el.getBoundingClientRect().height)>initialHeight+100);
+   }else{assert.equal(await comments.getAttribute('aria-expanded'),'false');assert.equal(await nativePanel.evaluate(el=>el.ownerDocument.body.classList.contains('stone-comments-expanded')),false)}
    await panel.getByRole('button',{name:'Proceed',exact:true}).click();
    const input=panel.locator('.sc-input'),tag=panel.locator('.sc-tag-input');
    await visible(input);
+   assert.ok(await panel.locator('.sc-compose-line').evaluate(el=>el.getBoundingClientRect().top>el.parentElement.querySelector('.sc-message-field').getBoundingClientRect().bottom),'Tags are below message field');
    const send=panel.getByRole('button',{name:'Send',exact:true});
    if(mobile){await visible(send);assert.equal(await send.isDisabled(),true);const inside=await panel.locator('.sc-message-field').evaluate(el=>{const a=el.querySelector('textarea').getBoundingClientRect(),b=el.querySelector('.sc-send').getBoundingClientRect();return b.right<=a.right&&b.bottom<=a.bottom&&b.left>a.left&&b.width>=44});assert.equal(inside,true)}else await hidden(send);
    await panel.locator('.sc-identity [data-act="rename"]').click();
@@ -70,12 +81,18 @@ try{
    const phrase=(mobile?'Mobile':'Desktop')+' test argument';
    await input.fill(phrase);await input.press(mobile?'Enter':'Shift+Enter');await input.pressSequentially('Second line');
    assert.equal(await input.inputValue(),phrase+'\nSecond line');
+   await input.fill(phrase+'\n'+Array.from({length:14},(_,i)=>'Additional line '+i).join('\n'));
    if(mobile){assert.equal(await panel.locator('article.sc-message').filter({hasText:phrase}).count(),0);assert.equal(await send.isEnabled(),true);await send.tap()}else await input.press('Enter');
    const original=panel.locator('article.sc-message').filter({hasText:phrase}).first();
    await visible(original);assert.equal(await input.inputValue(),'');
-   await original.locator('.sc-body').click();await visible(panel.locator('.sc-pending'));
+   assert.equal(await original.locator('[data-act="tree"]').count(),0);
+   assert.equal(await original.locator('.sc-id').innerText().then(t=>t.length),9);
+   assert.ok(await original.evaluate(el=>parseFloat(getComputedStyle(el).borderLeftWidth)>=2));
+   const readMore=original.locator('[data-act="long"]');await visible(readMore);await readMore.click();assert.equal(await readMore.getAttribute('aria-expanded'),'true');await readMore.click();assert.equal(await readMore.getAttribute('aria-expanded'),'false');
+   await original.locator('.sc-body').click({position:{x:12,y:8}});await visible(panel.locator('.sc-pending'));
    await tag.fill('Maturity,');await input.fill(phrase+' reply');if(mobile)await send.tap();else await input.press('Enter');
    const response=panel.locator('article.sc-message').filter({hasText:phrase+' reply'}).first();await visible(response);
+   await visible(original.locator('[data-act="tree"]'));assert.equal(await response.locator('[data-act="tree"]').count(),0);
    await response.locator('[data-act="preview"]').click();
    await visible(response.locator('.sc-reply-full'));
    await response.locator('[data-act="preview"]').click();await visible(panel.locator('.sc-highlight'));
@@ -112,6 +129,7 @@ try{
    await visible(input);
    await input.fill('Unfinished draft');
    await frame.locator('#plotModeBtn').click();await visible(plot);await hidden(panel);
+   if(mobile){await page.waitForTimeout(350);assert.ok(Math.abs(await nativePanel.evaluate(el=>el.getBoundingClientRect().height)-initialHeight)<5)}
    const n=apiCalls;await page.waitForTimeout(350);assert.equal(apiCalls,n);
    await comments.click();await visible(input);assert.equal(await input.inputValue(),'Unfinished draft');
    assert.equal(await panel.locator('.sc-identity .sc-name').innerText(),mobile?'Mobile':'Desktop');
