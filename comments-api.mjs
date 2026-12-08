@@ -1,6 +1,7 @@
 // Same-origin anonymous discussion API. No application-level IP logs.
 // D1 is authoritative; the status switch is checked on every request.
-const MAX_BODY=10000, PAGE=40;
+const MAX_BODY=10000, MAX_LINES=100, PAGE=40;
+const withinTextLimit=s=>s.length<=MAX_BODY&&(s.match(/\r\n?|\n/g)||[]).length<MAX_LINES;
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 const err=(message,status=400)=>json({error:message},status);
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
@@ -133,7 +134,8 @@ export async function commentsAPI(req,env){
   let data;try{data=await readBody(req)}catch{return err('Invalid or oversized submission')}
   if(route==='/post'){
    const body=typeof data.body==='string'?data.body.trim():'',nickname=typeof data.nickname==='string'?data.nickname.trim()||'Anonymous':'Anonymous';
-   if(!body||body.length>MAX_BODY||nickname.length>48)return err('Invalid comment or nickname');
+   if(!body||nickname.length>48)return err('Invalid comment or nickname');
+   if(!withinTextLimit(body))return err('Limit: 10,000 characters and 100 lines per comment.');
    if(!Array.isArray(data.tags)||data.tags.some(t=>typeof t!=='string'))return err('Invalid tags');
    const tags=[...new Set(data.tags.map(cleanTag).filter(Boolean))];
    if(tags.some(t=>t.length>100)||JSON.stringify(tags).length>2000||tags.length>64)return err('Tags exceed submission limit');
@@ -164,7 +166,8 @@ export async function commentsAPI(req,env){
    if(!r||r.author!==author)return err('Only the original identity can edit',403);
    if(r.revision!==data.revision)return err('This comment has changed. Reload before editing.',409);
    const addition=typeof data.addition==='string'?data.addition.trim():'',strikes=data.strikes;
-   if(addition.length>MAX_BODY||!Array.isArray(strikes)||strikes.length>100||(!addition&&!strikes.length))return err('Invalid edit');
+   if(!withinTextLimit(addition))return err('Limit: 10,000 characters and 100 lines per addition.');
+   if(!Array.isArray(strikes)||strikes.length>100||(!addition&&!strikes.length))return err('Invalid edit');
    const previous=await list(db,'SELECT addition FROM edits WHERE comment_id=? ORDER BY revision',[id]),parts=[r.body,...previous.map(e=>e.addition)];
    for(const s of strikes){if(!Array.isArray(s)||s.length!==3||!s.every(Number.isSafeInteger)||s[0]<0||s[0]>=parts.length||s[1]<0||s[2]<=s[1]||s[2]>parts[s[0]].length)return err('Invalid strike range')}
    if(!await limited(db,req,env,author))return err('Posting limit reached; try again shortly.',429);
