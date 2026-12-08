@@ -97,6 +97,18 @@ try{
    await panel.locator('[data-act="save-edit"]').click();
    await visible(original.locator('del'));assert.equal(await original.locator('del').innerText(),phrase.slice(0,4));
    assert.match(await original.innerText(),/Edited \(1\)/);
+   assert.equal(await original.locator('[data-act="delete"]').count(),0);
+   raw.exec('DELETE FROM limits');
+   page.once('dialog',d=>d.accept());
+   await response.locator('[data-act="delete"]').click();
+   await hidden(response);
+   assert.equal(await original.locator('[data-act="delete"]').count(),0);
+   await context.setOffline(true);
+   await visible(panel.locator('.sc-legal'));
+   assert.match(await panel.locator('.sc-legal').innerText(),/internet connection/);
+   await hidden(panel.locator('.sc-live'));
+   await context.setOffline(false);
+   await visible(input);
    await input.fill('Unfinished draft');
    await frame.locator('#plotModeBtn').click();await visible(plot);await hidden(panel);
    const n=apiCalls;await page.waitForTimeout(350);assert.equal(apiCalls,n);
@@ -111,7 +123,7 @@ try{
     assert.match(await panel.locator('.sc-legal').innerText(),/legal liabilities/);
     assert.equal(await panel.locator('.sc-proceed').isDisabled(),true);
     await hidden(panel.locator('.sc-live'));
-    assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM comments').get().n,4);
+    assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM comments WHERE withdrawn=0').get().n,2);
    }
    console.log((mobile?'Mobile':'Desktop')+' actual Atlas browser checks passed.');
   }catch(e){console.error('Browser errors:',errors);throw e}finally{await context.close()}
