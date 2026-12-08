@@ -57,7 +57,7 @@
       #stonePaperScrollCue::before{content:'';width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:10px solid rgba(15,23,42,.92);animation:stone-paper-nudge 1.15s ease-in-out infinite;filter:drop-shadow(0 1px 1px rgba(255,255,255,.75))}
       @keyframes stone-paper-nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(5px)}}
       @media(prefers-reduced-motion:reduce){#stonePaperScrollCue::before{animation:none}}
-      @media(min-width:700px){.stone-semantics-grid{grid-template-columns:1fr 1fr}.stone-audit{grid-template-columns:1fr 1fr}}
+      @media(min-width:700px){.stone-audit{grid-template-columns:1fr 1fr}}
     `;
     document.head.appendChild(s);
   }

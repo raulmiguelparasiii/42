@@ -307,16 +307,26 @@ core=core.replace(cameraDynamicsAnchor,cameraDynamicsReplacement);
     const stoneBeginEntranceTransition=()=>{
       if(!stonePortalLayout) return false;
       stoneSetEntranceHeld(false);
-      const startRect=viewport.getBoundingClientRect();
+      let startRect=viewport.getBoundingClientRect();
+      const startUnitScale=stoneBlackUnitScale(startRect);
+      const desktop=window.matchMedia('(min-width: 760px)').matches;
+      if(desktop){
+        // The desktop native viewport has the same center as the black seam.
+        // Expand the canvas without moving, scaling or rotating the Stone.
+        setStonePortalViewportRect(stonePortalLayout.nativeRect);
+        startRect=viewport.getBoundingClientRect();
+        state.distance=stoneDistanceForScale(startRect.height,startUnitScale,STONE_NATIVE_FOV);
+        stonePortalCameraDistance=stoneDistanceForScale(startRect.height,startUnitScale,STONE_SEAM_FOV);
+      }
       stoneEntranceTransition={
         started:performance.now(),
         duration:STONE_ENTRANCE_DURATION,
         startRect:{left:startRect.left,top:startRect.top,width:startRect.width,height:startRect.height},
         endRect:{...stonePortalLayout.nativeRect},
-        startUnitScale:stoneBlackUnitScale(startRect),
+        startUnitScale,
         startQuat:state.orientation.clone(),
         targetQuat:stoneNativeTargetQuat(),
-        orientationUserOwned:false
+        orientationUserOwned:desktop
       };
       stoneCompositionBridgeEnabled=true;
       stoneReturnArmed=false;
@@ -331,6 +341,7 @@ core=core.replace(cameraDynamicsAnchor,cameraDynamicsReplacement);
       state.panVel.set(0,0,0);
       state.zoomVel=0;
       state.target.set(0,0,0);
+      if(desktop) applyStonePortalCamera();
       invalidateRender();
       return true;
     };
