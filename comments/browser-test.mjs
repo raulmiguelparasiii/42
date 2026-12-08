@@ -54,17 +54,18 @@ try{
    assert.equal(apiCalls,0,'No API work while Plot is active');
    await referent.click();await visible(frame.locator('.stone-ref-selector'));
    await semantics.click();await visible(frame.locator('#stoneSemanticsPanel'));await hidden(plot);
-   const nativePanel=frame.locator('#ui>.panel.section');
+   const nativePanel=frame.locator('#ui>.panel.section'),reset=frame.locator('#resetBtn');
+   await visible(reset);
    const initialHeight=await nativePanel.evaluate(el=>el.getBoundingClientRect().height);
    await comments.click();await visible(panel);await hidden(frame.locator('#stoneSemanticsPanel'));
    if(mobile){
     await page.waitForTimeout(350);const large=await nativePanel.evaluate(el=>el.getBoundingClientRect().height);
-    assert.ok(large>initialHeight+100,'Mobile comments panel expands');
+    assert.ok(large>initialHeight+100,'Mobile comments panel expands');await hidden(reset);
     await comments.click();await page.waitForTimeout(350);
-    assert.ok(Math.abs(await nativePanel.evaluate(el=>el.getBoundingClientRect().height)-initialHeight)<5,'Second click restores compact panel');
+    assert.ok(Math.abs(await nativePanel.evaluate(el=>el.getBoundingClientRect().height)-initialHeight)<5,'Second click restores compact panel');await visible(reset);
     await comments.click();await page.waitForTimeout(350);
-    assert.ok(await nativePanel.evaluate(el=>el.getBoundingClientRect().height)>initialHeight+100);
-   }else{assert.equal(await comments.getAttribute('aria-expanded'),'false');assert.equal(await nativePanel.evaluate(el=>el.ownerDocument.body.classList.contains('stone-comments-expanded')),false)}
+    assert.ok(await nativePanel.evaluate(el=>el.getBoundingClientRect().height)>initialHeight+100);await hidden(reset);
+   }else{assert.equal(await comments.getAttribute('aria-expanded'),'false');assert.equal(await nativePanel.evaluate(el=>el.ownerDocument.body.classList.contains('stone-comments-expanded')),false);await visible(reset)}
    await panel.getByRole('button',{name:'Proceed',exact:true}).click();
    const input=panel.locator('.sc-input'),tag=panel.locator('.sc-tag-input');
    await visible(input);
@@ -129,7 +130,7 @@ try{
    await visible(input);
    await input.fill('Unfinished draft');
    await frame.locator('#plotModeBtn').click();await visible(plot);await hidden(panel);
-   if(mobile){await page.waitForTimeout(350);assert.ok(Math.abs(await nativePanel.evaluate(el=>el.getBoundingClientRect().height)-initialHeight)<5)}
+   if(mobile){await page.waitForTimeout(350);assert.ok(Math.abs(await nativePanel.evaluate(el=>el.getBoundingClientRect().height)-initialHeight)<5);await visible(reset)}
    const n=apiCalls;await page.waitForTimeout(350);assert.equal(apiCalls,n);
    await comments.click();await visible(input);assert.equal(await input.inputValue(),'Unfinished draft');
    assert.equal(await panel.locator('.sc-identity .sc-name').innerText(),mobile?'Mobile':'Desktop');
