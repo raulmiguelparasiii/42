@@ -13,6 +13,16 @@ const fullDate=t=>new Date(t).toLocaleString(undefined,{dateStyle:'full',timeSty
 const fullId=id=>id?'#'+btoa(String.fromCharCode(...(id.match(/../g)||[]).map(x=>parseInt(x,16)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''):'';
 const shortId=id=>fullId(id).slice(0,9);
 const idColor=id=>id?'hsl('+(parseInt(id.slice(0,6),16)%360)+' 54% 32%)':'#475d78';
+const TAG_LIMIT_MESSAGE='Use up to 11 characters or one emoji per tag.';
+const tagSegments=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+const validTag=t=>{
+ if(typeof t!=='string'||!t||t.length>100||/[\p{Cc}\p{Zl}\p{Zp}]/u.test(t))return false;
+ // Coordinate tags preserve the Atlas's three rounded coordinates.
+ if(/^\(-?\d(?:\.\d{1,3})?, -?\d(?:\.\d{1,3})?, -?\d(?:\.\d{1,3})?\)$/.test(t))return t.slice(1,-1).split(', ').map(Number).reduce((sum,n)=>sum+Math.abs(n),0)<=1.027;
+ const units=tagSegments?Array.from(tagSegments.segment(t),x=>x.segment):Array.from(t);
+ const emoji=units.some(x=>/[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3\p{Emoji_Modifier}]/u.test(x));
+ return emoji?units.length===1:units.length<=11;
+};
 const tooManyLines=s=>(String(s).match(/\r\n?|\n/g)||[]).length>=100;
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
 const random=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -66,7 +76,7 @@ function mount(root){
   pending.innerHTML=draft.pending?'<span>↳ '+esc(shortId(draft.pending.author))+' · '+esc(draft.pending.body)+'</span>'+btn('cancel-reply','Cancel reply',icon('close')):'';
  }
  function markTags(rows){for(const m of rows)for(const t of m.tags||[])cacheCounts.set(t.tag,t.count)}
- function addTag(tag){tag=String(tag||'').trim();if(!tag)return true;if(tag.length>100){setStatus('Tag is too long.');return false}const next=[...new Set([...draft.tags,tag])];if(next.length>64||JSON.stringify(next).length>2000){setStatus('Tags exceed submission limit.');return false}draft.tags=next;draft.tagText='';tagInput.value='';tagSuggest.hidden=true;save();drawDraft();if(!cacheCounts.has(tag))refreshCounts([tag]);return true}
+ function addTag(tag){tag=String(tag||'').trim();if(!tag)return true;if(!validTag(tag)){setStatus(TAG_LIMIT_MESSAGE);return false}const next=[...new Set([...draft.tags,tag])];if(next.length>64||JSON.stringify(next).length>2000){setStatus('Tags exceed submission limit.');return false}draft.tags=next;draft.tagText='';tagInput.value='';tagSuggest.hidden=true;save();drawDraft();if(!cacheCounts.has(tag))refreshCounts([tag]);return true}
  function coordinate(){const R=window.STONE_V2_READINGS,p=R?.point?.();if(!R?.pointValid?.(p)){setStatus('Current coordinate unavailable.');return}const label='('+p.map(x=>String(Math.round(x*1000)/1000)).join(', ')+')';addTag(label)}
  async function refreshCounts(tags){if(!active||!enabled||!tags.length)return;try{const r=await request('/tag-counts',{tags:JSON.stringify(tags.slice(0,64))});for(const v of r.tags)cacheCounts.set(v.tag,v.count)}catch{}tagsEl.innerHTML=draft.tags.map(t=>tagHTML(t,true)).join('')}
  function showPart(text,ranges){
@@ -169,6 +179,7 @@ function mount(root){
  async function post(){
   if(posting||!enabled||!accepted||!draft.text.trim())return;
   if(draft.text.length>10000||tooManyLines(draft.text)){setStatus('Limit: 10,000 characters and 100 lines per comment.');return}
+  if(draft.tags.some(t=>!validTag(t))){setStatus(TAG_LIMIT_MESSAGE+' Remove invalid draft tags.');return}
   if(draft.tagText.trim()&&!addTag(draft.tagText))return;
   posting=true;input.readOnly=true;updateSend();draft.nonce=draft.nonce||crypto.randomUUID();save();
   try{await authorReady;const sent=await request('/post',{}, {body:draft.text,nickname,tags:draft.tags,parent:draft.pending?.id,nonce:draft.nonce});const lock=m=>m.author===author&&m.id<sent.id?{...m,can_delete:0}:m;messages=messages.map(lock);for(const p of stack)p.messages=p.messages.map(lock);drawList({bottom:follow});draft={text:'',tags:[],pending:null,tagText:'',nonce:''};save();drawDraft();setStatus('');if(view.mode==='tree')await reload();else if(!historyWindow&&follow)await poll();else setStatus('Comment published.')}
@@ -197,9 +208,9 @@ function mount(root){
   const target=which==='search'?searchResults:tagSuggest;try{const r=await request('/tags',{q});if(!active||!enabled)return;
    const current=which==='search'?$('.sc-search-input',header)?.value:tagInput.value;if(current!==q)return;
    for(const t of r.tags)cacheCounts.set(t.tag,t.count);
-   const options=r.tags.filter(t=>which==='search'||!draft.tags.includes(t.tag));
+   const options=r.tags.filter(t=>which==='search'||(validTag(t.tag)&&!draft.tags.includes(t.tag)));
    target.innerHTML=options.map(t=>btn(which==='search'?'tag':'add-tag',t.tag,'<span>'+esc(t.tag)+'</span><span class="sc-count" title="'+t.count+'">'+count(t.count)+'</span>','data-tag="'+esc(t.tag)+'"')).join('');
-   if(which==='compose'&&q.trim()&&!draft.tags.includes(q.trim())&&!options.some(t=>t.tag===q.trim()))target.innerHTML+=btn('add-tag','Create '+q,'<span>'+esc(q.trim())+'</span><span class="sc-count">New tag</span>','data-tag="'+esc(q.trim())+'"');
+   if(which==='compose'&&validTag(q.trim())&&!draft.tags.includes(q.trim())&&!options.some(t=>t.tag===q.trim()))target.innerHTML+=btn('add-tag','Create '+q,'<span>'+esc(q.trim())+'</span><span class="sc-count">New tag</span>','data-tag="'+esc(q.trim())+'"');
    target.hidden=!target.innerHTML;
   }catch{target.hidden=true}
  }
@@ -208,7 +219,8 @@ function mount(root){
  root.addEventListener('input',e=>{
   if(e.target===input){draft.text=input.value;draft.nonce='';save();updateSend()}
   if(e.target===tagInput){
-   const parts=tagInput.value.split(',');if(parts.length>1){const rest=parts.pop();for(const part of parts)addTag(part);tagInput.value=rest}
+   const parts=tagInput.value.split(',');if(parts.length>1){while(parts.length>1){if(!addTag(parts[0]))break;parts.shift()}tagInput.value=parts.join(',')}
+   if(tagInput.value.trim()&&!validTag(tagInput.value.trim()))setStatus(TAG_LIMIT_MESSAGE);else if(status.textContent===TAG_LIMIT_MESSAGE)setStatus('');
    draft.tagText=tagInput.value;save();clearTimeout(tagTimer);if(tagInput.value.trim())tagTimer=setTimeout(()=>suggestions('compose',tagInput.value),180);else tagSuggest.hidden=true
   }
   if(e.target.matches('.sc-search-input'))searchChanged(e.target);
