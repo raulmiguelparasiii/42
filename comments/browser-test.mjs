@@ -58,7 +58,8 @@ try{
    await panel.getByRole('button',{name:'Proceed',exact:true}).click();
    const input=panel.locator('.sc-input'),tag=panel.locator('.sc-tag-input');
    await visible(input);
-   assert.equal(await panel.locator('button[aria-label="Send"]').count(),0);
+   const send=panel.getByRole('button',{name:'Send',exact:true});
+   if(mobile){await visible(send);assert.equal(await send.isDisabled(),true);const inside=await panel.locator('.sc-message-field').evaluate(el=>{const a=el.querySelector('textarea').getBoundingClientRect(),b=el.querySelector('.sc-send').getBoundingClientRect();return b.right<=a.right&&b.bottom<=a.bottom&&b.left>a.left&&b.width>=44});assert.equal(inside,true)}else await hidden(send);
    await panel.locator('.sc-identity [data-act="rename"]').click();
    await panel.locator('.sc-nickname-input').fill(mobile?'Mobile':'Desktop');
    await panel.locator('.sc-nickname-input').press('Enter');
@@ -67,13 +68,13 @@ try{
    await panel.locator('[data-act="coordinate"]').click();
    assert.equal(await panel.locator('.sc-draft-tags .sc-tag').count(),2);
    const phrase=(mobile?'Mobile':'Desktop')+' test argument';
-   await input.fill(phrase);await input.press('Shift+Enter');await input.pressSequentially('Second line');
+   await input.fill(phrase);await input.press(mobile?'Enter':'Shift+Enter');await input.pressSequentially('Second line');
    assert.equal(await input.inputValue(),phrase+'\nSecond line');
-   await input.press('Enter');
+   if(mobile){assert.equal(await panel.locator('article.sc-message').filter({hasText:phrase}).count(),0);assert.equal(await send.isEnabled(),true);await send.tap()}else await input.press('Enter');
    const original=panel.locator('article.sc-message').filter({hasText:phrase}).first();
    await visible(original);assert.equal(await input.inputValue(),'');
    await original.locator('.sc-body').click();await visible(panel.locator('.sc-pending'));
-   await tag.fill('Maturity,');await input.fill(phrase+' reply');await input.press('Enter');
+   await tag.fill('Maturity,');await input.fill(phrase+' reply');if(mobile)await send.tap();else await input.press('Enter');
    const response=panel.locator('article.sc-message').filter({hasText:phrase+' reply'}).first();await visible(response);
    await response.locator('[data-act="preview"]').click();
    await visible(response.locator('.sc-reply-full'));
