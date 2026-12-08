@@ -5,7 +5,11 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/script.mp3"]
+    "run_worker_first": [
+      "/script.mp3",
+      "/api/comments",
+      "/api/comments/*"
+    ]
   },
   "workers_dev": false,
   "preview_urls": false,

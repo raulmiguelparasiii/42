@@ -1,5 +1,8 @@
+import { commentsAPI } from './comments-api.mjs';
 export default {
   async fetch(request, env) {
+    const path = new URL(request.url).pathname;
+    if (path === '/api/comments' || path.startsWith('/api/comments/')) return commentsAPI(request, env);
     const response = await env.ASSETS.fetch(request);
     if (new URL(request.url).pathname !== '/script.mp3' || response.status !== 200) return response;
     if (request.method !== 'GET' && request.method !== 'HEAD') return response;
