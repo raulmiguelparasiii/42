@@ -77,8 +77,12 @@ try{
    await panel.locator('.sc-nickname-input').press('Enter');
    await tag.fill('Maturity');await tag.press('Enter');assert.equal(await panel.locator('.sc-draft-tags .sc-tag').count(),0);
    await tag.fill('Maturity,');await visible(panel.locator('.sc-draft-tags .sc-tag').filter({hasText:'Maturity'}));
+   await tag.fill('abcdefghijkl,');assert.equal(await panel.locator('.sc-draft-tags .sc-tag').count(),1);assert.match(await panel.locator('.sc-status').innerText(),/11 characters/);
+   await tag.fill('🙂🙂,');assert.equal(await panel.locator('.sc-draft-tags .sc-tag').count(),1);
+   await tag.fill('👍🏽,');assert.equal(await panel.locator('.sc-draft-tags .sc-tag').count(),2);
+   await tag.fill('abcdefghijk,');assert.equal(await panel.locator('.sc-draft-tags .sc-tag').count(),3);
    await panel.locator('[data-act="coordinate"]').click();
-   assert.equal(await panel.locator('.sc-draft-tags .sc-tag').count(),2);
+   assert.equal(await panel.locator('.sc-draft-tags .sc-tag').count(),4);
    const phrase=(mobile?'Mobile':'Desktop')+' test argument';
    await input.fill(phrase);await input.press(mobile?'Enter':'Shift+Enter');await input.pressSequentially('Second line');
    assert.equal(await input.inputValue(),phrase+'\nSecond line');

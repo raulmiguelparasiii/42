@@ -9,6 +9,16 @@ const hash=async s=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().e
 const authorFor=async token=>(await hash('atlas-comments:'+token)).slice(0,24);
 const validID=s=>typeof s==='string'&&/^[a-f0-9]{24}$/.test(s);
 const num=s=>/^\d{1,15}$/.test(String(s??''))?Number(s):0;
+const TAG_LIMIT_MESSAGE='Use up to 11 characters or one emoji per tag.';
+const tagSegments=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+const validTag=t=>{
+ if(typeof t!=='string'||!t||t.length>100||/[\p{Cc}\p{Zl}\p{Zp}]/u.test(t))return false;
+ // Coordinate tags preserve the Atlas's three rounded coordinates.
+ if(/^\(-?\d(?:\.\d{1,3})?, -?\d(?:\.\d{1,3})?, -?\d(?:\.\d{1,3})?\)$/.test(t))return t.slice(1,-1).split(', ').map(Number).reduce((sum,n)=>sum+Math.abs(n),0)<=1.027;
+ const units=tagSegments?Array.from(tagSegments.segment(t),x=>x.segment):Array.from(t);
+ const emoji=units.some(x=>/[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3\p{Emoji_Modifier}]/u.test(x));
+ return emoji?units.length===1:units.length<=11;
+};
 const cleanTag=s=>typeof s==='string'?s.trim():'';
 const safeParse=(s,fallback)=>{try{return JSON.parse(s)}catch{return fallback}};
 const normalized=s=>s.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
@@ -138,10 +148,11 @@ export async function commentsAPI(req,env){
    if(!withinTextLimit(body))return err('Limit: 10,000 characters and 100 lines per comment.');
    if(!Array.isArray(data.tags)||data.tags.some(t=>typeof t!=='string'))return err('Invalid tags');
    const tags=[...new Set(data.tags.map(cleanTag).filter(Boolean))];
-   if(tags.some(t=>t.length>100)||JSON.stringify(tags).length>2000||tags.length>64)return err('Tags exceed submission limit');
+   if(JSON.stringify(tags).length>2000||tags.length>64)return err('Tags exceed submission limit');
    if(!/^[a-f0-9-]{36}$/.test(data.nonce||''))return err('Invalid submission key');
    const submission=author+':'+data.nonce,prior=await one(db,'SELECT id,withdrawn FROM comments WHERE submission=?',[submission]);
    if(prior)return prior.withdrawn?err('This submission was withdrawn',409):json({id:prior.id});
+   if(tags.some(t=>!validTag(t)))return err(TAG_LIMIT_MESSAGE);
    const parent=num(data.parent)||null;
    if(parent){const p=await one(db,'SELECT depth FROM comments WHERE id=? AND withdrawn=0',[parent]);if(!p||p.depth>=64)return err('Reply unavailable or nesting limit reached')}
    if(!await limited(db,req,env,author))return err('Posting limit reached; try again shortly.',429);

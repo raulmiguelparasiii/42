@@ -1,4 +1,4 @@
-const CACHE_NAME = 'structure-of-judgment-complete-offline-v6';
+const CACHE_NAME = 'structure-of-judgment-complete-offline-v7';
 const CACHE_PREFIXES = [
   'structure-of-judgment-complete-offline-',
   'epistemic-octahedron-complete-offline-'
