@@ -770,7 +770,7 @@ core=core.replace(cameraDynamicsAnchor,cameraDynamicsReplacement);
         if(!core.includes(pointerVisibilityAnchor)) throw new Error('Pointer visibility anchor was not found.');
         core=core.replace(pointerVisibilityAnchor,pointerVisibilityPatched);
 
-        core=core.replace('</body>','<script src="worldview-layer.js?v=stone-v11-20261028"><\/script><script src="stone-data-v2.js?v=stone-v11-20261028"><\/script><script src="stone-readings-core-v2.js?v=stone-v11-20261028"><\/script><script src="stone-readings-more-v2.js?v=stone-v11-20261028"><\/script><script src="stone-referents-v4.js?v=stone-v11-20261028"><\/script><script src="stone-semantics-v5.js?v=semantics-20261117"><\/script><script src="stone-doctrines-v6.js?v=stone-v11-20261028"><\/script><script src="stone-ui-v2.js?v=stone-v13-20261117"><\/script><script src="stone-polish-v3.js?v=stone-v11-20261028"><\/script></body>');
+        core=core.replace('</body>','<script src="worldview-layer.js?v=stone-v11-20261028"><\/script><script src="stone-data-v2.js?v=stone-v11-20261028"><\/script><script src="stone-readings-core-v2.js?v=stone-v11-20261028"><\/script><script src="stone-readings-more-v2.js?v=stone-v11-20261028"><\/script><script src="stone-referents-v4.js?v=stone-v11-20261028"><\/script><script src="stone-semantics-v5.js?v=semantics-20261117"><\/script><script src="stone-doctrines-v6.js?v=stone-v11-20261028"><\/script><script src="stone-comments.js?v=3"><\/script><script src="stone-ui-v2.js?v=comments-v1"><\/script><script src="stone-polish-v3.js?v=stone-v11-20261028"><\/script></body>');
         frame.addEventListener('load',()=>{
   const inner=frame.contentWindow;
   if(!inner) return;

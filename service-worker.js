@@ -1,4 +1,4 @@
-const CACHE_NAME = 'structure-of-judgment-complete-offline-v2';
+const CACHE_NAME = 'structure-of-judgment-complete-offline-v3';
 const CACHE_PREFIXES = [
   'structure-of-judgment-complete-offline-',
   'epistemic-octahedron-complete-offline-'
@@ -60,6 +60,8 @@ async function serveAudioRange(cached, range) {
 
 self.addEventListener('fetch', event => {
   const request = event.request;
+  const path = new URL(request.url).pathname;
+  if (path === '/api/comments' || path.startsWith('/api/comments/')) return;
   if (request.method !== 'GET') return;
 
   event.respondWith((async () => {

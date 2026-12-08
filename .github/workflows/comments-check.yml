@@ -1,0 +1,40 @@
+name: Atlas comments checks
+on:
+  push:
+    branches: [atlas-comments]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax checks
+        run: |
+          node --check atlas/stone-comments.js
+          node --check atlas/stone-ui-v2.js
+          node --check comments-api.mjs
+          node --check narration-worker.mjs
+          node --check atlas/service-worker.js
+          node --check service-worker.js
+      - name: API and database invariants
+        run: node --experimental-sqlite comments/test.mjs
+      - name: Verify production asset boundaries
+        run: |
+          sh build.sh
+          test -f dist/atlas/stone-comments.js
+          test ! -e dist/AGENTS.md
+          test ! -e dist/comments
+          test ! -e dist/comments-api.mjs
+      - name: Install browser test dependency
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install chromium
+      - name: Desktop and mobile Atlas interaction checks
+        run: node --experimental-sqlite comments/browser-test.mjs

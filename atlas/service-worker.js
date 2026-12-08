@@ -1,4 +1,4 @@
-const CACHE_NAME = 'philosophers-stone-atlas-offline-v19';
+const CACHE_NAME = 'philosophers-stone-atlas-offline-v22';
 // revision: Desktop Atlas entrance and single-column Semantics.
 const CACHE_PREFIX = 'philosophers-stone-atlas-offline-';
 
@@ -27,6 +27,7 @@ const PRECACHE = [
   './stone-semantics-camera-v6.js',
   './stone-semantics-v5.js',
   './stone-ui-v2.js',
+  './stone-comments.js',
   './worldview-layer.js',
   './paper/page-01.jpg',
   './paper/The-Philosophers-Stone-The-Structure-of-Judgment.pdf'
@@ -58,6 +59,8 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const request = event.request;
+  const path = new URL(request.url).pathname;
+  if (path === '/api/comments' || path.startsWith('/api/comments/')) return;
   if (request.method !== 'GET') return;
 
   event.respondWith((async () => {
