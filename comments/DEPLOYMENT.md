@@ -16,3 +16,5 @@ Participation Distribution groups by shared anonymous ID, normalized matching te
 Comments are online-only. Both service workers bypass the live API; the Atlas and paper remain offline-capable. Permalinks use /atlas/?comment=ID.
 
 The automated checks use a local SQLite-backed D1-shaped adapter and browser tests against a local static server, not the production Cloudflare database. Mobile software-keyboard behavior and production rate limiting still require real-device/deployment verification.
+
+A contributor may withdraw their most recent ever-published comment only if nobody has ever replied to it. The atomic server check retains a minimal nonpublic ordering/reply record even after withdrawal, while deleting its text, corrections and tags and recomputing affected participation groups. Backups may still contain earlier versions. Do not use the initial schema as an in-place migration on an already provisioned database; this branch has not been deployed. Comments are never included in the PWA download; only the user's draft and anonymous identity persist locally. Offline status has its own message, distinct from a legal shutdown.

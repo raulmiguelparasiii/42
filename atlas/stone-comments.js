@@ -27,7 +27,7 @@ function mount(root){
  const cacheCounts=new Map(),expanded=new Map(),stack=[];
  let view={mode:'all',value:''},messages=[],more=false,cursor=null,rootDepth=0,busy=false,posting=false,editing=null,timer=0,searchTimer=0,tagTimer=0,version=0,newCount=0,since=Date.now(),follow=true,historyWindow=false,opened=false,polling=false,initialLink=0,patternOffset=0;
  try{initialLink=Number(new URLSearchParams(window.parent.location.search).get('comment'))||0}catch{}
- const save=()=>store.set('draft',draft),setStatus=s=>{status.textContent=s||''},tagCount=t=>cacheCounts.get(t)||0;
+ const save=()=>store.set('draft',{...draft,pending:draft.pending?{id:draft.pending.id,author:draft.pending.author}:null}),setStatus=s=>{status.textContent=s||''},tagCount=t=>cacheCounts.get(t)||0;
  const tagHTML=(tag,remove=false)=>{const n='<span class="sc-count" title="'+tagCount(tag)+'">'+count(tagCount(tag))+'</span>';return remove?'<span class="sc-tag"><span>'+esc(tag)+'</span>'+n+btn('remove-tag','Remove '+tag,icon('close'),'data-tag="'+esc(tag)+'"')+'</span>':'<span class="sc-tag" data-act="tag" data-tag="'+esc(tag)+'" role="presentation">'+btn('tag',tag,esc(tag)+' '+n,'data-tag="'+esc(tag)+'"')+'</span>'};
  const visible=()=>{if(!active||root.hidden||document.visibilityState==='hidden')return false;try{let w=window;while(w!==w.top){const f=w.frameElement;if(f){const s=w.parent.getComputedStyle(f);if(s.display==='none'||s.visibility==='hidden'||Number(s.opacity)<.01)return false}w=w.parent}}catch{}return true};
  async function request(path,params={},data){
@@ -35,15 +35,15 @@ function mount(root){
   for(const [k,v] of Object.entries(params))if(v!==undefined&&v!==null&&v!=='')url.searchParams.set(k,String(v));
   const opts={cache:'no-store',credentials:'same-origin',headers:{'X-Discourse-Accepted':accepted?'1':'0'}};
   if(data!==undefined){opts.method='POST';opts.headers['Content-Type']='application/json';opts.headers.Authorization='Bearer '+token;opts.body=JSON.stringify(data)}
-  const res=await fetch(url,opts),body=await res.json().catch(()=>({error:'Discussion unavailable'}));
+  let res;try{res=await fetch(url,opts)}catch(e){if(active)gateState(false,false,navigator.onLine?'Comments are temporarily unavailable.':'Comments require an internet connection.');throw e}const body=await res.json().catch(()=>({error:'Discussion unavailable'}));
   if(!res.ok){if(res.status===503&&enabled&&path!=='/status')await checkStatus().catch(()=>{});throw Error(body.error||'Discussion unavailable')}
   return body;
  }
- function gateState(configured,on){
+ function gateState(configured,on,note=''){
   enabled=on;
   if(!on||!accepted){
    gate.hidden=false;live.hidden=true;gate.classList.toggle('sc-disabled',!on);proceed.disabled=!on;
-   legal.hidden=on;legal.textContent=configured?LEGAL:'Comments are not configured or are temporarily unavailable.';
+   legal.hidden=on;legal.textContent=note||(configured?LEGAL:'Comments are not configured or are temporarily unavailable.');
    if(!on){++version;busy=false;messages=[];stack.length=0;expanded.clear();opened=false;view={mode:'all',value:''};closeEdit();list.replaceChildren()}
   }else{gate.hidden=true;live.hidden=false}
  }
@@ -78,7 +78,7 @@ function mount(root){
    '<div class="sc-meta">'+btn('author','View all comments by '+shortId(m.author),esc(shortId(m.author)),'data-author="'+esc(m.author)+'"','sc-id')+'<span class="sc-name">'+esc(m.nickname)+'</span>'+btn('permalink',fullDate(m.created_at)+' · Copy permanent link',esc(date(m.created_at)),'data-id="'+m.id+'"','sc-time')+'</div>'+
    content(m)+'<div class="sc-tags">'+m.tags.map(t=>tagHTML(t.tag)).join('')+
    (m.revision?'<span class="sc-count" title="'+m.revision+' edits">Edited ('+count(m.revision)+')</span>':'')+
-   (m.author===author?btn('edit','Edit by striking text or adding a correction','Edit','data-id="'+m.id+'"'):'')+
+   (m.author===author?btn('edit','Edit by striking text or adding a correction','Edit','data-id="'+m.id+'"')+(m.can_delete?btn('delete','Delete this unreplied latest comment','Delete','data-id="'+m.id+'"'):''):'')+
    btn('tree',m.replies+' direct replies',count(m.replies)+' '+(m.replies===1?'reply':'replies'),'data-id="'+m.id+'"','sc-reply-count sc-muted')+'</div></article>'
  }
  const byId=id=>messages.find(m=>m.id===Number(id));
@@ -115,6 +115,13 @@ function mount(root){
   const v=++version;busy=true;newCount=0;historyWindow=!!around;follow=false;heading();messages=[];list.replaceChildren();setStatus('Loading…');
   try{const r=await request('/history',params({around:around||undefined}));if(v!==version||!enabled)return;messages=r.messages;more=r.more;cursor=r.cursor;rootDepth=r.rootDepth;follow=!around&&view.mode!=='tree';since=r.time||Date.now();drawList({bottom:follow,highlight:around});setStatus('');if(active){loadDistribution(v);patternInfo(v)}}catch(e){if(v===version)setStatus(e.message)}finally{if(v===version)busy=false}
  }
+ function removeWithdrawn(ids){
+  const gone=new Set(ids);if(!gone.size)return false;
+  messages=messages.filter(m=>!gone.has(m.id));for(const p of stack){p.messages=p.messages.filter(m=>!gone.has(m.id));for(const [k,m] of p.expanded)if(gone.has(k)||gone.has(m.id))p.expanded.delete(k)}
+  for(const [k,m] of expanded)if(gone.has(k)||gone.has(m.id))expanded.delete(k);
+  if(editing&&gone.has(editing.m.id))closeEdit();if(draft.pending&&gone.has(draft.pending.id)){draft.pending=null;save();drawDraft()}
+  return true
+ }
  function snapshot(){return {view:{...view},messages:[...messages],more,cursor,rootDepth,follow,historyWindow,newCount,since,scroll:list.scrollTop,searchQuery:$('.sc-search-input',header)?.value||'',expanded:new Map(expanded)}}
  function navigate(next,around=0){if(!enabled)return;stack.push(snapshot());if(stack.length>30)stack.shift();view=next;expanded.clear();closeEdit();reload(around)}
  function back(){
@@ -133,10 +140,11 @@ function mount(root){
   if(polling||!visible())return;polling=true;
   try{if(!await checkStatus()||!accepted||!active)return;
    if(!opened){opened=true;await reload(initialLink);initialLink=0;return}
-   if(busy||view.mode==='tree')return;
+   if(busy)return;
    const v=version,after=messages.at(-1)?.id||0;
-   const r=await request('/poll',params({after,watch:messages.slice(-80).map(m=>m.id).join(','),since}));if(v!==version||!enabled)return;
-   since=r.time;const changed=new Map(r.changed.map(m=>[m.id,m]));if(changed.size&&!window.getSelection()?.toString()){messages=messages.map(m=>changed.get(m.id)||m);drawList({bottom:follow&&nearBottom()})}
+   const r=await request('/poll',params({after,watch:[...new Set([...messages.map(m=>m.id),...stack.flatMap(p=>p.messages.filter(m=>m.can_delete).map(m=>m.id))])].slice(0,160).join(','),since}));if(v!==version||!enabled)return;
+   const removed=removeWithdrawn(r.deleted||[]),changed=new Map(r.changed.map(m=>[m.id,m]));if(removed||changed.size&&!window.getSelection()?.toString()){messages=messages.map(m=>changed.get(m.id)||m);for(const p of stack)p.messages=p.messages.map(m=>changed.get(m.id)||m);drawList({bottom:follow&&nearBottom()});if(view.mode==='tag')loadDistribution(v);if(view.mode==='cluster')patternInfo(v)}
+   if(!window.getSelection()?.toString())since=r.time;
    newCount=r.count;
    if(newCount&&follow&&!historyWindow&&!window.getSelection()?.toString()){const n=await request('/history',params({after}));if(v!==version||!enabled)return;const seen=new Set(messages.map(m=>m.id));messages.push(...n.messages.filter(m=>!seen.has(m.id)));if(messages.length>MAX){messages=messages.slice(-MAX);more=true}newCount=Math.max(0,newCount-n.messages.length);drawList({bottom:true});if(view.mode==='tag')loadDistribution(v)}
    drawJump()
@@ -148,8 +156,15 @@ function mount(root){
   if(posting||!enabled||!accepted||!draft.text.trim())return;
   if(draft.tagText.trim()&&!addTag(draft.tagText))return;
   posting=true;input.readOnly=true;draft.nonce=draft.nonce||crypto.randomUUID();save();
-  try{await authorReady;await request('/post',{}, {body:draft.text,nickname,tags:draft.tags,parent:draft.pending?.id,nonce:draft.nonce});draft={text:'',tags:[],pending:null,tagText:'',nonce:''};save();drawDraft();setStatus('');if(view.mode==='tree')await reload();else if(!historyWindow&&follow)await poll();else setStatus('Comment published.')}
+  try{await authorReady;const sent=await request('/post',{}, {body:draft.text,nickname,tags:draft.tags,parent:draft.pending?.id,nonce:draft.nonce});const lock=m=>m.author===author&&m.id<sent.id?{...m,can_delete:0}:m;messages=messages.map(lock);for(const p of stack)p.messages=p.messages.map(lock);drawList({bottom:follow});draft={text:'',tags:[],pending:null,tagText:'',nonce:''};save();drawDraft();setStatus('');if(view.mode==='tree')await reload();else if(!historyWindow&&follow)await poll();else setStatus('Comment published.')}
   catch(e){setStatus(e.message)}finally{posting=false;input.readOnly=false}
+ }
+ async function deleteComment(m){
+  if(posting||m.author!==author||!m.can_delete)return;
+  if(!window.confirm('Delete this comment permanently? Its text and corrections will be removed.'))return;
+  posting=true;
+  try{await request('/delete',{}, {id:m.id});removeWithdrawn([m.id]);drawList({bottom:follow});setStatus('Comment deleted.');if(view.mode==='tag')loadDistribution();if(view.mode==='cluster')patternInfo();await poll()}
+  catch(e){setStatus(e.message);await poll()}finally{posting=false}
  }
  function openEdit(m){
   if(m.author!==author)return;editing={m,strikes:[]};editBox.hidden=false;composer.hidden=true;
@@ -218,6 +233,7 @@ function mount(root){
    if(action==='add-tag'){addTag(tag);return}
    if(action==='remove-tag'){draft.tags=draft.tags.filter(t=>t!==tag);save();drawDraft();return}
    if(action==='cancel-reply'){draft.pending=null;save();drawDraft();return}
+   if(action==='delete'&&m){deleteComment(m);return}
    if(action==='edit'&&m){openEdit(m);return}
    if(action==='cancel-edit'){closeEdit();return}
    if(action==='save-edit'){saveEdit();return}
@@ -228,8 +244,10 @@ function mount(root){
  });
  list.addEventListener('scroll',()=>{if(view.mode==='tree')return;follow=nearBottom()&&!historyWindow;drawJump();if(list.scrollTop<20&&more&&messages.length&&list.scrollHeight>list.clientHeight)older()},{passive:true});
  document.addEventListener('visibilitychange',()=>{if(visible())poll();schedule()});
+ window.addEventListener('offline',()=>{if(active)gateState(false,false,'Comments require an internet connection.');schedule()});
+ window.addEventListener('online',()=>{if(active)poll();schedule()});
  drawIdentity();drawDraft();
- return {async activate(){active=true;try{await authorReady;if(await checkStatus()&&accepted&&active){if(!opened){opened=true;await reload(initialLink);initialLink=0}else await poll();refreshCounts(draft.tags)}}catch{gateState(false,false)}schedule()},deactivate(){active=false;clearTimeout(timer);clearTimeout(searchTimer);clearTimeout(tagTimer);searchResults.hidden=true;tagSuggest.hidden=true;save()}};
+ return {async activate(){active=true;try{await authorReady;if(await checkStatus()&&accepted&&active){if(!opened){opened=true;await reload(initialLink);initialLink=0}else await poll();refreshCounts(draft.tags)}}catch{gateState(false,false,navigator.onLine?'Comments are temporarily unavailable.':'Comments require an internet connection.')}schedule()},deactivate(){active=false;clearTimeout(timer);clearTimeout(searchTimer);clearTimeout(tagTimer);searchResults.hidden=true;tagSuggest.hidden=true;save()}};
 }
 window.STONE_COMMENTS={mount};
 })();

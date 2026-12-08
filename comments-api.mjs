@@ -16,14 +16,14 @@ const fingerprints=async s=>{const w=words(s);return [await hash(normalized(s)),
 const auth=async req=>{const token=(req.headers.get('Authorization')||'').match(/^Bearer ([a-f0-9]{64})$/)?.[1];return token?authorFor(token):null};
 const list=async (db,sql,params=[])=> (await db.prepare(sql).bind(...params).all()).results||[];
 const one=async (db,sql,params=[])=>db.prepare(sql).bind(...params).first();
-const select='SELECT c.id,c.author,c.nickname,c.body,c.created_at,c.parent_id,c.path,c.depth,c.tags,c.revision,c.updated_at,(SELECT COUNT(*) FROM comments r WHERE r.parent_id=c.id) AS replies,p.author AS reply_author,p.nickname AS reply_nickname,p.created_at AS reply_date,substr(p.body,1,180) AS reply_preview FROM comments c LEFT JOIN comments p ON p.id=c.parent_id';
+const select='SELECT c.id,c.author,c.nickname,c.body,c.created_at,c.parent_id,c.path,c.depth,c.tags,c.revision,c.updated_at,(SELECT COUNT(*) FROM comments r WHERE r.parent_id=c.id AND r.withdrawn=0) AS replies,(NOT EXISTS(SELECT 1 FROM comments r WHERE r.parent_id=c.id) AND NOT EXISTS(SELECT 1 FROM comments a WHERE a.author=c.author AND a.id>c.id)) AS can_delete,p.author AS reply_author,p.nickname AS reply_nickname,p.created_at AS reply_date,substr(p.body,1,180) AS reply_preview FROM comments c LEFT JOIN comments p ON p.id=c.parent_id';
 async function hydrate(db,rows){
  if(!rows.length)return [];
  const ids=rows.map(r=>r.id), marks=ids.map(()=>'?').join(',');
  const ed=await list(db,'SELECT * FROM edits WHERE comment_id IN ('+marks+') ORDER BY revision',ids);
  const by=new Map();for(const e of ed){if(!by.has(e.comment_id))by.set(e.comment_id,[]);by.get(e.comment_id).push({revision:e.revision,created_at:e.created_at,strikes:safeParse(e.strikes,[]),addition:e.addition})}
- const allTags=[...new Set(rows.flatMap(r=>safeParse(r.tags,[])))],counts=new Map();
- for(let i=0;i<allTags.length;i+=80){const chunk=allTags.slice(i,i+80);for(const t of await list(db,'SELECT tag,count FROM tag_counts WHERE tag IN ('+chunk.map(()=>'?').join(',')+')',chunk))counts.set(t.tag,t.count)}
+ const counts=new Map();
+ for(const t of await list(db,'SELECT DISTINCT ct.tag,tc.count FROM comment_tags ct JOIN tag_counts tc ON tc.tag=ct.tag WHERE ct.comment_id IN ('+marks+')',ids))counts.set(t.tag,t.count);
  return rows.map(r=>({...r,tags:safeParse(r.tags,[]).map(tag=>({tag,count:counts.get(tag)||0})),edits:by.get(r.id)||[]}));
 }
 async function readBody(req){
@@ -81,15 +81,15 @@ export async function commentsAPI(req,env){
     return json({...stats,repeated:repeated?.n||0,exact:exact?.n||0,word:word?.n||0});
    }
    if(route==='/message'){
-    const id=num(q.get('id'));const r=await list(db,select+' WHERE c.id=?',[id]);return r.length?json({message:(await hydrate(db,r))[0]}):err('Comment unavailable',404);
+    const id=num(q.get('id'));const r=await list(db,select+' WHERE c.id=? AND c.withdrawn=0',[id]);return r.length?json({message:(await hydrate(db,r))[0]}):err('Comment unavailable',404);
    }
    if(route==='/history'){
     const mode=q.get('mode')||'all',value=q.get('value')||'',before=num(q.get('before')),after=num(q.get('after')),around=num(q.get('around'));
-    let cond=[],args=[],join='',root=null;
+    let cond=['c.withdrawn=0'],args=[],join='',root=null;
     if(mode==='author'){if(!validID(value))return err('Invalid ID');cond.push('c.author=?');args.push(value)}
     if(mode==='tag'||mode==='cluster'){join=' JOIN comment_tags t ON t.comment_id=c.id AND t.tag=?';args.push(value);if(mode==='cluster'){cond.push('t.cluster=?');args.push(num(q.get('cluster')))}}
     if(mode==='tree'){
-     root=await one(db,'SELECT path,depth FROM comments WHERE id=?',[num(value)]);if(!root)return err('Comment unavailable',404);
+     root=await one(db,'SELECT path,depth FROM comments WHERE id=? AND withdrawn=0',[num(value)]);if(!root)return err('Comment unavailable',404);
      cond.push('c.path>=? AND c.path<?');args.push(root.path,root.path+'~');
      const cursor=q.get('cursor');if(cursor){if(!/^[0-9/]{16,1200}$/.test(cursor))return err('Invalid cursor');cond.push('c.path>?');args.push(cursor)}
     }
@@ -109,14 +109,21 @@ export async function commentsAPI(req,env){
    }
    if(route==='/poll'){
     const after=num(q.get('after')),mode=q.get('mode')||'all',value=q.get('value')||'',group=num(q.get('cluster'));
-    let join='',condition='c.id>?',args=[];
+    let join='',condition='c.withdrawn=0 AND c.id>?',args=[];
     if(mode==='tag'||mode==='cluster'){join=' JOIN comment_tags t ON t.comment_id=c.id AND t.tag=?';args.push(value);if(mode==='cluster'){condition+=' AND t.cluster=?';}}
     args.push(after);if(mode==='cluster')args.push(group);if(mode==='author'){condition+=' AND c.author=?';args.push(value)}
-    if(!['all','tag','cluster','author'].includes(mode))return err('Invalid view');
-    const stats=await one(db,'SELECT COUNT(*) AS count,MAX(c.id) AS latest FROM comments c'+join+' WHERE '+condition,args);
-    const watch=(q.get('watch')||'').split(',').map(num).filter(Boolean).slice(0,80),since=num(q.get('since'));
-    const changed=watch.length?await list(db,select+' WHERE c.id IN ('+watch.map(()=>'?').join(',')+') AND (c.updated_at>=? OR EXISTS(SELECT 1 FROM comments r WHERE r.parent_id=c.id AND r.created_at>=?))',[...watch,since,since]):[];
-    return json({count:stats?.count||0,latest:stats?.latest||after,changed:await hydrate(db,changed),time:Date.now()});
+    if(!['all','tag','cluster','author','tree'].includes(mode))return err('Invalid view');
+    const stats=mode==='tree'?null:await one(db,'SELECT COUNT(*) AS count,MAX(c.id) AS latest FROM comments c'+join+' WHERE '+condition,args);
+    const watch=[...new Set((q.get('watch')||'').split(',').map(num).filter(Boolean))].slice(0,160),since=num(q.get('since'));
+    const changed=[],deleted=[];
+    for(let i=0;i<watch.length;i+=80){
+     const part=watch.slice(i,i+80),marks=part.map(()=>'?').join(',');
+     const gone=await list(db,'SELECT id FROM comments WHERE withdrawn=1 AND id IN ('+marks+')',part);
+     deleted.push(...gone.map(r=>r.id));
+     const rows=await list(db,select+' WHERE c.withdrawn=0 AND c.id IN ('+marks+') AND (c.updated_at>=? OR EXISTS(SELECT 1 FROM comments r WHERE r.parent_id=c.id AND r.created_at>=?) OR EXISTS(SELECT 1 FROM comments a WHERE a.author=c.author AND a.id>c.id AND a.created_at>=?))',[...part,since,since,since]);
+     changed.push(...await hydrate(db,rows));
+    }
+    return json({count:stats?.count||0,latest:stats?.latest||after,changed,deleted,time:Date.now()});
    }
    return err('Unknown endpoint',404);
   }
@@ -131,17 +138,29 @@ export async function commentsAPI(req,env){
    const tags=[...new Set(data.tags.map(cleanTag).filter(Boolean))];
    if(tags.some(t=>t.length>100)||JSON.stringify(tags).length>2000||tags.length>64)return err('Tags exceed submission limit');
    if(!/^[a-f0-9-]{36}$/.test(data.nonce||''))return err('Invalid submission key');
-   const submission=author+':'+data.nonce,prior=await one(db,'SELECT id FROM comments WHERE submission=?',[submission]);
-   if(prior)return json({id:prior.id});
+   const submission=author+':'+data.nonce,prior=await one(db,'SELECT id,withdrawn FROM comments WHERE submission=?',[submission]);
+   if(prior)return prior.withdrawn?err('This submission was withdrawn',409):json({id:prior.id});
    const parent=num(data.parent)||null;
-   if(parent){const p=await one(db,'SELECT depth FROM comments WHERE id=?',[parent]);if(!p||p.depth>=64)return err('Reply unavailable or nesting limit reached')}
+   if(parent){const p=await one(db,'SELECT depth FROM comments WHERE id=? AND withdrawn=0',[parent]);if(!p||p.depth>=64)return err('Reply unavailable or nesting limit reached')}
    if(!await limited(db,req,env,author))return err('Posting limit reached; try again shortly.',429);
    const [exact,word]=await fingerprints(body),now=Date.now();
-   const result=await db.prepare('INSERT INTO comments(author,nickname,body,created_at,parent_id,tags,exact_key,word_key,updated_at,submission) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(submission) DO NOTHING RETURNING id').bind(author,nickname,body,now,parent,JSON.stringify(tags),exact,word,now,submission).first();
+   let result;try{result=await db.prepare('INSERT INTO comments(author,nickname,body,created_at,parent_id,tags,exact_key,word_key,updated_at,submission) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(submission) DO NOTHING RETURNING id').bind(author,nickname,body,now,parent,JSON.stringify(tags),exact,word,now,submission).first()}catch(e){if(parent&&!(await one(db,'SELECT id FROM comments WHERE id=? AND withdrawn=0',[parent])))return err('Reply unavailable',409);throw e}
    return json({id:result?.id||(await one(db,'SELECT id FROM comments WHERE submission=?',[submission]))?.id},201);
   }
+  if(route==='/delete'){
+   const id=num(data.id),r=await one(db,'SELECT author,withdrawn FROM comments WHERE id=?',[id]);
+   if(!r||r.author!==author)return err('Only the original identity can delete',403);
+   if(r.withdrawn)return json({id,deleted:true});
+   // The conditional UPDATE and trigger enforce eligibility in the same atomic write.
+   const eligible=await one(db,'SELECT id FROM comments c WHERE c.id=? AND c.withdrawn=0 AND NOT EXISTS(SELECT 1 FROM comments r WHERE r.parent_id=c.id) AND NOT EXISTS(SELECT 1 FROM comments a WHERE a.author=c.author AND a.id>c.id)',[id]);
+   if(!eligible)return err('A reply or later contribution prevents deletion.',409);
+   if(!await limited(db,req,env,author))return err('Posting limit reached; try again shortly.',429);
+   const result=await db.prepare('UPDATE comments AS c SET withdrawn=1,updated_at=? WHERE c.id=? AND c.author=? AND c.withdrawn=0 AND NOT EXISTS(SELECT 1 FROM comments r WHERE r.parent_id=c.id) AND NOT EXISTS(SELECT 1 FROM comments a WHERE a.author=c.author AND a.id>c.id) RETURNING id').bind(Date.now(),id,author).first();
+   if(!result)return err('A reply or later contribution prevents deletion.',409);
+   return json({id,deleted:true});
+  }
   if(route==='/edit'){
-   const id=num(data.id),r=await one(db,'SELECT author,body,revision FROM comments WHERE id=?',[id]);
+   const id=num(data.id),r=await one(db,'SELECT author,body,revision FROM comments WHERE id=? AND withdrawn=0',[id]);
    if(!r||r.author!==author)return err('Only the original identity can edit',403);
    if(r.revision!==data.revision)return err('This comment has changed. Reload before editing.',409);
    const addition=typeof data.addition==='string'?data.addition.trim():'',strikes=data.strikes;
